@@ -1,0 +1,84 @@
+package com.appletv.clone.data
+
+import android.content.Context
+
+/**
+ * Mirrors Apple TV's BagProvider dynamic configuration using SharedPreferences.
+ * Points to the user's Apex / Rust Telegram streaming server on Render or HF Spaces.
+ */
+class ApiConfig(context: Context) {
+    private val prefs = context.getSharedPreferences("appletv_api_config", Context.MODE_PRIVATE)
+
+    var baseUrl: String
+        get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL)?.trimEnd('/').orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_BASE_URL, value.trim().trimEnd('/')).apply()
+        }
+
+    var apiKey: String
+        get() = prefs.getString(KEY_API_KEY, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_API_KEY, value.trim()).apply()
+        }
+
+    var onboardingComplete: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, value).apply()
+        }
+
+    var userEmail: String
+        get() = prefs.getString(KEY_USER_EMAIL, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_USER_EMAIL, value.trim()).apply()
+        }
+
+    var profileName: String
+        get() = prefs.getString(KEY_PROFILE_NAME, "Jishnu PG").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_PROFILE_NAME, value.trim()).apply()
+        }
+
+    var profilePhotoUri: String
+        get() = prefs.getString(KEY_PROFILE_PHOTO_URI, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_PROFILE_PHOTO_URI, value.trim()).apply()
+        }
+
+    var avatarIndex: Int
+        get() = prefs.getInt(KEY_AVATAR_INDEX, 0)
+        set(value) {
+            prefs.edit().putInt(KEY_AVATAR_INDEX, value).apply()
+        }
+
+    var watchlistIds: Set<String>
+        get() = prefs.getStringSet(KEY_WATCHLIST_IDS, emptySet())?.toSet().orEmpty()
+        set(value) {
+            prefs.edit().putStringSet(KEY_WATCHLIST_IDS, value).apply()
+        }
+
+    var authToken: String
+        get() = prefs.getString(KEY_AUTH_TOKEN, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_AUTH_TOKEN, value.trim()).apply()
+        }
+
+    fun healthUrl(): String = "$baseUrl/ping"
+    fun catalogUrl(): String = "$baseUrl/tg-stream/catalog"
+    fun loginUrl(): String = "$baseUrl/tg-stream/auth/login"
+    fun streamUrl(chatId: Long, messageId: Long): String =
+        "$baseUrl/tg-stream/stream/$chatId/$messageId/video.mp4"
+
+    companion object {
+        const val DEFAULT_BASE_URL = "https://tg-stream-ml2y.onrender.com"
+        private const val KEY_BASE_URL = "base_url"
+        private const val KEY_API_KEY = "api_key"
+        private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
+        private const val KEY_USER_EMAIL = "user_email"
+        private const val KEY_PROFILE_NAME = "profile_name"
+        private const val KEY_PROFILE_PHOTO_URI = "profile_photo_uri"
+        private const val KEY_AVATAR_INDEX = "avatar_index"
+        private const val KEY_WATCHLIST_IDS = "watchlist_ids"
+        private const val KEY_AUTH_TOKEN = "auth_token"
+    }
+}

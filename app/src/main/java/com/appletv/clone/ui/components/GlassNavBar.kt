@@ -1,0 +1,196 @@
+package com.appletv.clone.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.appletv.clone.R
+import com.appletv.clone.data.TvTab
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+
+private val Accent = Color(0xFF3EA6FF)
+
+private val PrimaryTabs = listOf(
+    TvTab.HOME to "Home",
+    TvTab.ORIGINALS to "Apple TV",
+    TvTab.STORE to "Store",
+    TvTab.LIBRARY to "Library",
+)
+
+/** Real frosted Liquid-Glass surface with live Haze blur + top/bottom specular rim. */
+private fun Modifier.glass(haze: HazeState) = this
+    .clip(CircleShape)
+    .hazeEffect(
+        state = haze,
+        style = HazeStyle(
+            backgroundColor = Color(0xFF1C1C1E),
+            tints = listOf(HazeTint(Color(0xFF2C2C2E).copy(alpha = 0.68f))),
+            blurRadius = 24.dp,
+            noiseFactor = 0.03f,
+        ),
+    )
+    .border(
+        width = 1.dp,
+        brush = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.45f),
+            0.5f to Color.White.copy(alpha = 0.06f),
+            1f to Color.White.copy(alpha = 0.28f),
+        ),
+        shape = CircleShape,
+    )
+
+@Composable
+fun GlassNavBar(
+    haze: HazeState,
+    selectedTab: TvTab,
+    onSelect: (TvTab) -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedIndex = PrimaryTabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
+    val searchActive = selectedTab == TvTab.SEARCH
+    val haptic = LocalHapticFeedback.current
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .height(58.dp)
+                .glass(haze)
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+        ) {
+            val itemWidth = maxWidth / PrimaryTabs.size
+            val pillX by animateDpAsState(
+                targetValue = itemWidth * selectedIndex,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+                label = "pill",
+            )
+
+            if (!searchActive) {
+                // Smooth wide oval frosted lens behind the selected tab
+                Box(
+                    Modifier
+                        .offset(x = pillX + 2.dp)
+                        .width(itemWidth - 4.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(26.dp))
+                )
+            }
+
+            Row(Modifier.fillMaxSize()) {
+                PrimaryTabs.forEach { (tab, label) ->
+                    val isSelected = tab == selectedTab
+                    val color by animateColorAsState(
+                        if (isSelected) Accent else Color.White,
+                        label = "tint",
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .selectable(
+                                selected = isSelected,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = {
+                                    if (!isSelected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(tab)
+                                },
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        when (tab) {
+                            TvTab.HOME -> Icon(Icons.Rounded.Home, null, tint = color, modifier = Modifier.size(26.dp))
+                            TvTab.ORIGINALS -> Box(
+                                modifier = Modifier
+                                    .size(width = 28.dp, height = 22.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(color),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.apple_tv_logo),
+                                    contentDescription = null,
+                                    tint = Color.Black.copy(alpha = 0.82f),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            TvTab.STORE -> Icon(Icons.Rounded.ShoppingBag, null, tint = color, modifier = Modifier.size(24.dp))
+                            TvTab.LIBRARY -> Icon(Icons.Rounded.Layers, null, tint = color, modifier = Modifier.size(24.dp))
+                            TvTab.SEARCH -> Unit
+                        }
+                        Text(
+                            label,
+                            color = color,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Separate round glass search button
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .glass(haze)
+                .selectable(
+                    selected = searchActive,
+                    role = Role.Button,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSearch()
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.Search,
+                contentDescription = "Search",
+                tint = if (searchActive) Accent else Color.White,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
