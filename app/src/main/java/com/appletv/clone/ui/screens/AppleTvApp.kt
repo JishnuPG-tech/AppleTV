@@ -720,7 +720,10 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                         )
                         Spacer(Modifier.height(18.dp))
                         Button(
-                            onClick = { onboardingStep = 5 },
+                            onClick = {
+                                viewModel.completeOnboarding(signInEmail, state.profileName)
+                                onboardingStep = 7
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF), contentColor = Color.White),
                             shape = CircleShape,
                             modifier = Modifier.fillMaxWidth().height(52.dp).requiredHeight(52.dp),
@@ -739,7 +742,10 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
             ) {
                 val notifLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                     contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-                ) { _ -> onboardingStep = 5 }
+                ) { _ ->
+                    viewModel.completeOnboarding(signInEmail, state.profileName)
+                    onboardingStep = 7
+                }
 
                 Column(
                     modifier = Modifier
@@ -807,7 +813,8 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                                     notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
-                                    onboardingStep = 5
+                                    viewModel.completeOnboarding(signInEmail, state.profileName)
+                                    onboardingStep = 7
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF), contentColor = Color.White),
@@ -817,7 +824,10 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(12.dp))
-                        TextButton(onClick = { onboardingStep = 5 }) {
+                        TextButton(onClick = {
+                            viewModel.completeOnboarding(signInEmail, state.profileName)
+                            onboardingStep = 7
+                        }) {
                             Text("Not Now", color = Color(0xFF0A84FF), fontSize = 16.sp, fontWeight = FontWeight.Medium)
                         }
                     }
