@@ -41,7 +41,7 @@ private val Accent = Color(0xFF3EA6FF)
 private val PrimaryTabs = listOf(
     TvTab.HOME to "Home",
     TvTab.ORIGINALS to "Apple TV",
-    TvTab.STORE to "Store",
+    TvTab.STORE to "New",
     TvTab.LIBRARY to "Library",
 )
 
@@ -83,15 +83,15 @@ fun GlassNavBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoxWithConstraints(
             Modifier
                 .weight(1f)
-                .height(58.dp)
+                .height(62.dp)
                 .glass(haze)
-                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .padding(horizontal = 6.dp, vertical = 5.dp)
         ) {
             val itemWidth = maxWidth / PrimaryTabs.size
             val pillX by animateDpAsState(
@@ -153,10 +153,44 @@ fun GlassNavBar(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                            TvTab.STORE -> Icon(Icons.Rounded.ShoppingBag, null, tint = color, modifier = Modifier.size(24.dp))
-                            TvTab.LIBRARY -> Icon(Icons.Rounded.Layers, null, tint = color, modifier = Modifier.size(24.dp))
+                            TvTab.STORE -> Icon(
+                                imageVector = Icons.Rounded.DateRange,
+                                contentDescription = "New",
+                                tint = color,
+                                modifier = Modifier.size(23.dp),
+                            )
+                            TvTab.LIBRARY -> Column(
+                                modifier = Modifier.size(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(12.dp)
+                                        .height(1.8.dp)
+                                        .clip(CircleShape)
+                                        .background(color),
+                                )
+                                Spacer(Modifier.height(1.8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(17.dp)
+                                        .height(1.8.dp)
+                                        .clip(CircleShape)
+                                        .background(color),
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(23.dp)
+                                        .height(15.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(color),
+                                )
+                            }
                             TvTab.SEARCH -> Unit
                         }
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             label,
                             color = color,
@@ -173,7 +207,7 @@ fun GlassNavBar(
         // Separate round glass search button
         Box(
             modifier = Modifier
-                .size(58.dp)
+                .size(62.dp)
                 .glass(haze)
                 .selectable(
                     selected = searchActive,

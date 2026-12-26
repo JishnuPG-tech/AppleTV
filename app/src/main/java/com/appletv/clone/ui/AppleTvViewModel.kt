@@ -46,6 +46,9 @@ data class AppleTvUiState(
     val authToken: String = "",
     val authLoading: Boolean = false,
     val authError: String? = null,
+    val upcomingItems: List<com.appletv.clone.data.UpcomingEntry> = emptyList(),
+    val upcomingLoading: Boolean = false,
+    val remindedUpcomingIds: Set<String> = emptySet(),
 )
 
 class AppleTvViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,11 +64,15 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             profileName = apiConfig.profileName,
             profilePhotoUri = apiConfig.profilePhotoUri,
             authToken = apiConfig.authToken,
+            remindedUpcomingIds = com.appletv.clone.data.UpcomingReminderStore.loadAll(application),
         )
     )
     val uiState: StateFlow<AppleTvUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            refreshUpcoming()
+        }
         viewModelScope.launch {
             while (true) {
                 syncFromServer()
@@ -192,6 +199,24 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+    }
+
+    fun refreshUpcoming() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(upcomingLoading = true) }
+            val items = repository.fetchUpcoming("IN")
+            _uiState.update {
+                it.copy(
+                    upcomingItems = if (items.isNotEmpty()) items else it.upcomingItems,
+                    upcomingLoading = false,
+                )
+            }
+        }
+    }
+
+    fun toggleUpcomingReminder(context: Context, id: String, title: String = "", releaseDate: String = "") {
+        val next = com.appletv.clone.data.UpcomingReminderStore.toggle(context, id, title, releaseDate)
+        _uiState.update { it.copy(remindedUpcomingIds = next) }
     }
 
     fun signOut() {

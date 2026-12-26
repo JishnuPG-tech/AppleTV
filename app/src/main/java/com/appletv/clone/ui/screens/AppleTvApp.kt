@@ -160,23 +160,62 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 }
             }
 
-            // Profile & Settings Sheet
+            // Pure Full-Screen Settings (no draggable sheet)
             if (state.showProfileSheet) {
-                ModalBottomSheet(
+                androidx.compose.ui.window.Dialog(
                     onDismissRequest = viewModel::closeProfile,
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    properties = androidx.compose.ui.window.DialogProperties(
+                        usePlatformDefaultWidth = false,
+                        decorFitsSystemWindows = false,
+                    ),
                 ) {
-                    ProfileSheetContent(
-                        darkTheme = state.darkTheme,
-                        serverUrl = state.serverUrl,
-                        apiKey = state.apiKey,
-                        isSyncing = state.isSyncing,
-                        syncStatus = state.syncStatus,
-                        profilePhotoUri = state.profilePhotoUri,
-                        onUpdateProfilePhoto = viewModel::updateProfilePhoto,
-                        onToggleTheme = viewModel::toggleTheme,
-                        onSaveAndSync = viewModel::saveServerConfigAndSync,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Settings",
+                                color = Color.White,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .applePressScale()
+                                    .clickable { viewModel.closeProfile() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            ProfileSheetContent(
+                                darkTheme = state.darkTheme,
+                                serverUrl = state.serverUrl,
+                                apiKey = state.apiKey,
+                                isSyncing = state.isSyncing,
+                                syncStatus = state.syncStatus,
+                                profilePhotoUri = state.profilePhotoUri,
+                                onUpdateProfilePhoto = viewModel::updateProfilePhoto,
+                                onToggleTheme = viewModel::toggleTheme,
+                                onSaveAndSync = viewModel::saveServerConfigAndSync,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1603,35 +1642,353 @@ private fun OriginalsScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
     }
 }
 
+private data class UpcomingEntry(
+    val id: String,
+    val title: String,
+    val type: String, // "Movie" or "TV Show"
+    val region: String, // "Hollywood" or "Malayalam"
+    val genres: String,
+    val releaseBadge: String,
+    val providerHint: String,
+    val overview: String,
+    val gradient: List<Color>,
+    val posterUrl: String? = null,
+    val providers: List<com.appletv.clone.data.WatchProviderInfo> = emptyList(),
+)
+
 @Composable
 private fun StoreScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { ScreenHeader("Store", vm::openProfile) }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        if (state.upcomingItems.isEmpty()) vm.refreshUpcoming()
+    }
+    val upcomingItems = remember(state.upcomingItems) {
+        if (state.upcomingItems.isNotEmpty()) {
+            state.upcomingItems.map { u ->
+                val provText = if (u.providers.isNotEmpty()) {
+                    u.providers.joinToString(" · ") { it.name }
+                } else {
+                    "Theatrical · Expected OTT TBA"
+                }
+                val regionLabel = when (u.language.lowercase()) {
+                    "ml" -> "Malayalam"
+                    "hi" -> "Hindi"
+                    "ta" -> "Tamil"
+                    "te" -> "Telugu"
+                    else -> "Hollywood"
+                }
+                UpcomingEntry(
+                    id = u.id,
+                    title = u.title,
+                    type = if (u.kind == "tv") "TV Show" else "Movie",
+                    region = regionLabel,
+                    genres = u.genres.joinToString(" · ").ifBlank { if (u.kind == "tv") "Series" else "Movie" },
+                    releaseBadge = u.releaseDate.let { raw ->
+                        val p = raw.split("-")
+                        if (p.size == 3) "${p[2]}-${p[1]}-${p[0]}" else raw.ifBlank { "COMING SOON" }
+                    },
+                    providerHint = provText,
+                    overview = u.overview.ifBlank {
+                        val prov = u.providers.firstOrNull()?.name
+                        val kindWord = if (u.kind == "tv") "series" else "movie"
+                        val genreWord = u.genres.joinToString(" & ").lowercase().takeIf { it.isNotBlank() }?.let { "$it " }.orEmpty()
+                        val onPart = prov?.let { " on $it" }.orEmpty()
+                        val datePart = u.releaseDate.takeIf { it.isNotBlank() }?.let { ", premiering $it" }.orEmpty()
+                        "Upcoming $regionLabel $genreWord$kindWord$onPart$datePart."
+                    },
+                    gradient = listOf(Color(0xFF141416), Color(0xFF242428), Color(0xFF141416)),
+                    posterUrl = u.posterUrl,
+                    providers = u.providers,
+                )
+            }
+        } else {
+            emptyList()
+        }
+    }
+
+    val filters = listOf("All", "OTT", "Movies", "TV Shows", "Malayalam", "Tamil", "Hindi", "Hollywood")
+    var selectedFilter by remember { mutableStateOf("All") }
+    val remindedIds = state.remindedUpcomingIds
+    var selectedUpcoming by remember { mutableStateOf<UpcomingEntry?>(null) }
+
+    val filtered = remember(selectedFilter, upcomingItems) {
+        when (selectedFilter) {
+            "OTT" -> upcomingItems.filter { it.providers.isNotEmpty() || it.type == "TV Show" }
+            "Movies" -> upcomingItems.filter { it.type == "Movie" }
+            "TV Shows" -> upcomingItems.filter { it.type == "TV Show" }
+            "Malayalam" -> upcomingItems.filter { it.region == "Malayalam" }
+            "Tamil" -> upcomingItems.filter { it.region == "Tamil" }
+            "Hindi" -> upcomingItems.filter { it.region == "Hindi" }
+            "Hollywood" -> upcomingItems.filter { it.region == "Hollywood" }
+            else -> upcomingItems
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         item {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF1C1C1E), Color(0xFF2C2C34))))
-                    .padding(18.dp),
-            ) {
-                Column {
-                    Text("LIMITED OFFER", color = Color.White.copy(0.65f), fontSize = 10.sp)
-                    Text("4K HDR Movie Bundles", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                    Text("Up to 40% off curated collections", color = Color.White.copy(0.72f), style = MaterialTheme.typography.bodySmall)
+            Column {
+                ScreenHeader("Upcoming", vm::openProfile)
+                Spacer(Modifier.height(6.dp))
+                // Outlined filter pills matching Apple TV+ tab exactly
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filters) { label ->
+                        val active = label == selectedFilter
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color(0xFF4A4858) else Color.Transparent)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (active) Color.Transparent else Color.White.copy(alpha = 0.28f),
+                                    shape = CircleShape,
+                                )
+                                .clickable { selectedFilter = label }
+                                .padding(horizontal = 18.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(22.dp))
         }
-        item { RailTitle("New Releases") }
-        item {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+
+        // Clean 2-column poster grid matching Apple TV+ tab pixel-for-pixel
+        items(filtered.chunked(2)) { pair ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(state.catalog.reversed()) { item ->
-                    MediaCard(item = item, tall = true, showProgress = false, rank = null) { vm.openDetail(item) }
+                pair.forEach { entry ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .applePressScale()
+                            .clickable { selectedUpcoming = entry },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.67f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(entry.gradient)),
+                        ) {
+                            if (!entry.posterUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = entry.posterUrl,
+                                    contentDescription = entry.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Text(
+                                    text = entry.title,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(14.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = entry.title,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+
+    // Same Apple TV-style detail sheet when clicking any upcoming poster
+    val activeEntry = selectedUpcoming
+    if (activeEntry != null) {
+        val isReminded = activeEntry.id in remindedIds
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { selectedUpcoming = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp)
+                        .background(appleSkeletonBrush()),
+                ) {
+                    if (!activeEntry.posterUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = activeEntry.posterUrl,
+                            contentDescription = activeEntry.title,
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.45f to Color.Transparent,
+                                    1f to Color.Black,
+                                ),
+                            ),
+                    )
+                    // Floating circular glass back button
+                    Box(
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .padding(16.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .clickable { selectedUpcoming = null }
+                            .align(Alignment.TopStart),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(26.dp))
+                    }
+                    // Centered title + genre subtitle matching Apple TV detail design
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = activeEntry.title,
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "${activeEntry.type} · ${activeEntry.genres}",
+                            color = Color.White.copy(alpha = 0.82f),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    Button(
+                        onClick = {
+                            vm.toggleUpcomingReminder(context, activeEntry.id, activeEntry.title, activeEntry.releaseBadge)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isReminded) Color.White.copy(alpha = 0.18f) else Color.White,
+                            contentColor = if (isReminded) Color.White else Color.Black,
+                        ),
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().height(48.dp).applePressScale(),
+                    ) {
+                        Icon(
+                            imageVector = if (isReminded) Icons.Filled.Check else Icons.Filled.Notifications,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isReminded) "Reminder Set" else "Remind Me",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    com.appletv.clone.ui.components.ExpandableDescription(activeEntry.overview)
+                    Spacer(Modifier.height(22.dp))
+
+                    // Release & OTT details card
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF1C1C1E))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Release", color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp)
+                            Text(activeEntry.releaseBadge, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Platform",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (activeEntry.providers.isNotEmpty()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    activeEntry.providers.take(3).forEach { prov ->
+                                        AsyncImage(
+                                            model = prov.logoUrl,
+                                            contentDescription = prov.name,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .height(22.dp)
+                                                .widthIn(max = 96.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "TBA",
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f), thickness = 0.5.dp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Region", color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp)
+                            Text(activeEntry.region, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
         }
@@ -2227,6 +2584,7 @@ private fun DetailSheetContent(
     onDownload: () -> Unit,
     onPlayEpisode: (com.appletv.clone.data.Episode) -> Unit,
 ) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2622,23 +2980,70 @@ private fun DetailSheetContent(
                                                     .clickable { epMenuExpanded = true }
                                                     .padding(4.dp),
                                             )
+                                            val menuCtx = LocalContext.current
                                             DropdownMenu(
                                                 expanded = epMenuExpanded,
                                                 onDismissRequest = { epMenuExpanded = false },
-                                                containerColor = Color(0xFF1C1C1E),
+                                                containerColor = Color(0xFF232220).copy(alpha = 0.96f),
+                                                shape = RoundedCornerShape(18.dp),
                                             ) {
                                                 DropdownMenuItem(
-                                                    text = { Text(if (isWatched) "Replay Episode" else "Play Episode", color = Color.White) },
+                                                    leadingIcon = { Icon(Icons.Filled.Download, null, tint = Color.White, modifier = Modifier.size(19.dp)) },
+                                                    text = { Text("Download", color = Color.White, fontSize = 15.sp) },
+                                                    onClick = {
+                                                        epMenuExpanded = false
+                                                        onDownload()
+                                                    },
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(Icons.Filled.Info, null, tint = Color.White, modifier = Modifier.size(19.dp)) },
+                                                    text = { Text("Go to Episode", color = Color.White, fontSize = 15.sp) },
                                                     onClick = {
                                                         epMenuExpanded = false
                                                         onPlayEpisode(ep)
                                                     },
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Download", color = Color.White) },
+                                                    leadingIcon = { Icon(Icons.Filled.Share, null, tint = Color.White, modifier = Modifier.size(19.dp)) },
+                                                    text = { Text("Share Episode", color = Color.White, fontSize = 15.sp) },
                                                     onClick = {
                                                         epMenuExpanded = false
-                                                        onDownload()
+                                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                            type = "text/plain"
+                                                            putExtra(
+                                                                android.content.Intent.EXTRA_TEXT,
+                                                                "Watch ${item.title} — S${ep.season}E${ep.number}: ${ep.title} on Apple TV",
+                                                            )
+                                                        }
+                                                        menuCtx.startActivity(android.content.Intent.createChooser(send, "Share Episode"))
+                                                    },
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(Icons.Filled.Share, null, tint = Color.White, modifier = Modifier.size(19.dp)) },
+                                                    text = { Text("Share Show", color = Color.White, fontSize = 15.sp) },
+                                                    onClick = {
+                                                        epMenuExpanded = false
+                                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                            type = "text/plain"
+                                                            putExtra(
+                                                                android.content.Intent.EXTRA_TEXT,
+                                                                "Watch ${item.title} on Apple TV",
+                                                            )
+                                                        }
+                                                        menuCtx.startActivity(android.content.Intent.createChooser(send, "Share Show"))
+                                                    },
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.size(19.dp)) },
+                                                    text = { Text(if (isWatched) "Mark as Unwatched" else "Mark as Watched", color = Color.White, fontSize = 15.sp) },
+                                                    onClick = {
+                                                        epMenuExpanded = false
+                                                        val key = com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, ep.season, ep.number)
+                                                        if (isWatched) {
+                                                            com.appletv.clone.data.WatchProgressStore.save(menuCtx, key, 0L, 100L)
+                                                        } else {
+                                                            com.appletv.clone.data.WatchProgressStore.save(menuCtx, key, 100L, 100L)
+                                                        }
                                                     },
                                                 )
                                             }
@@ -3328,8 +3733,22 @@ private fun PlayerOverlay(
                 kotlinx.coroutines.delay(500L)
             }
         }
+        var speedBoostActive by remember { mutableStateOf(false) }
+        var holdSpeedLevel by remember { mutableStateOf(2f) }
+        var seekFeedbackText by remember { mutableStateOf<String?>(null) }
+        val playerHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        LaunchedEffect(seekFeedbackText) {
+            if (seekFeedbackText != null) {
+                kotlinx.coroutines.delay(750L)
+                seekFeedbackText = null
+            }
+        }
         DisposableEffect(exoPlayer) {
+            val activity = context as? android.app.Activity
+            val prevOrientation = activity?.requestedOrientation ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
             onDispose {
+                activity?.requestedOrientation = prevOrientation
                 exoPlayer.playWhenReady = false
                 exoPlayer.volume = 0f
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -3354,20 +3773,78 @@ private fun PlayerOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    if (showShareMenu || showSubsMenu || showAudioMenu || showSpeedMenu) {
-                        showShareMenu = false
-                        showSubsMenu = false
-                        showAudioMenu = false
-                        showSpeedMenu = false
-                    } else {
-                        showControls = !showControls
-                    }
+                .pointerInput(exoPlayer, holdSpeedLevel) {
+                    detectTapGestures(
+                        onTap = {
+                            if (speedBoostActive) {
+                                speedBoostActive = false
+                                exoPlayer.setPlaybackSpeed(1f)
+                            }
+                            showControls = !showControls
+                        },
+                        onDoubleTap = { offset ->
+                            val isRight = offset.x > size.width / 2f
+                            val delta = if (isRight) 10_000L else -10_000L
+                            val target = (exoPlayer.currentPosition + delta).coerceIn(0L, exoPlayer.duration.coerceAtLeast(0L))
+                            exoPlayer.seekTo(target)
+                            playerHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            seekFeedbackText = if (isRight) "+10s »" else "« -10s"
+                        },
+                        onLongPress = { offset ->
+                            if (offset.x > size.width / 2f) {
+                                speedBoostActive = true
+                                exoPlayer.setPlaybackSpeed(holdSpeedLevel)
+                                playerHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            }
+                        },
+                        onPress = {
+                            tryAwaitRelease()
+                            if (speedBoostActive) {
+                                speedBoostActive = false
+                                exoPlayer.setPlaybackSpeed(1f)
+                            }
+                        },
+                    )
                 },
         ) {
+            // Speed boost pill (tap to cycle 2x / 3x / 4x while active)
+            if (speedBoostActive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 18.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        .clickable {
+                            holdSpeedLevel = when (holdSpeedLevel) {
+                                2f -> 3f
+                                3f -> 4f
+                                else -> 2f
+                            }
+                            exoPlayer.setPlaybackSpeed(holdSpeedLevel)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                ) {
+                    Text("${holdSpeedLevel.toInt()}× Speed »", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            // Double-tap ±10s feedback pill
+            val activeSeekPill = seekFeedbackText
+            if (activeSeekPill != null) {
+                Box(
+                    modifier = Modifier
+                        .align(if (activeSeekPill.startsWith("+")) Alignment.CenterEnd else Alignment.CenterStart)
+                        .padding(horizontal = 42.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                ) {
+                    Text(activeSeekPill, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             if (useVlc) {
                 com.appletv.clone.ui.components.VlcVideoSurface(
                     streamUrl = streamUrl,
@@ -4101,86 +4578,237 @@ private fun ProfileSheetContent(
 
         when (activePage) {
             "main" -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.clickable { activePage = "account" },
+                val prefsCtx = LocalContext.current
+                val apiCfg = remember(prefsCtx) { com.appletv.clone.data.ApiConfig(prefsCtx) }
+                val storedEmail = apiCfg.userEmail.ifBlank { "Apple Account" }
+                var notifNewReleases by remember { mutableStateOf(apiCfg.notifNewReleases) }
+                var notifReminders by remember { mutableStateOf(apiCfg.notifReminders) }
+                var notifDownloads by remember { mutableStateOf(apiCfg.notifDownloads) }
+                var downloadPath by remember { mutableStateOf(apiCfg.downloadPath) }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(
+                    // Profile Card (matching reference Image 1 & 2)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(avatarGradients[avatarIndex % avatarGradients.size]))
-                            .clickable {
-                                photoPickerLauncher.launch(
-                                    androidx.activity.result.PickVisualMediaRequest(
-                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
-                                    ),
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .applePressScale()
+                            .clickable { activePage = "account" }
+                            .padding(14.dp),
                     ) {
-                        if (profilePhotoUri.isNotBlank()) {
-                            AsyncImage(
-                                model = profilePhotoUri,
-                                contentDescription = "Profile photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Text(profileInitials, color = Color.White, fontFamily = SfProRoundedFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(avatarGradients[avatarIndex % avatarGradients.size])),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (profilePhotoUri.isNotBlank()) {
+                                AsyncImage(
+                                    model = profilePhotoUri,
+                                    contentDescription = "Profile photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Text(profileInitials, color = Color.White, fontFamily = SfProRoundedFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
+                        Column(Modifier.weight(1f)) {
+                            Text(profileName, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text(storedEmail, color = Color.White.copy(alpha = 0.56f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.4f))
                     }
-                    Column {
-                        Text(profileName, style = MaterialTheme.typography.titleLarge)
-                        Text("Apple TV+ · Tap to edit profile", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+
+                    // Grouped Streaming & Playback card
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .padding(horizontal = 14.dp),
+                    ) {
+                        SettingsNavRow("Account", "Edit name & profile photo") { activePage = "account" }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        SettingsNavRow("Audio & Languages", "$audioLang · ${if (spatialAudio) "Atmos" else "Stereo"}") { activePage = "audio" }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        SettingsNavRow("Downloads", "$downloadQuality · $downloadPath") { activePage = "downloads" }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        SettingsNavRow("Notifications", if (notifNewReleases || notifReminders) "On" else "Off") { activePage = "notifications" }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        SettingsNavRow("Content Restrictions", if (restrictionsEnabled) "Enabled" else "Off") { activePage = "restrictions" }
+                    }
+
+                    // Grouped Appearance, Privacy & Licenses card
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .padding(horizontal = 14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Dark Appearance", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                            Switch(checked = darkTheme, onCheckedChange = { onToggleTheme() })
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        SettingsNavRow("Privacy Policy", "How your data is handled") { activePage = "privacy" }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        SettingsNavRow("Licenses & Attribution", "TMDB, JustWatch & open source") { activePage = "licenses" }
+                    }
+
+                    // Bottom Sign out destructive pill card (matching reference Image 3)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .applePressScale()
+                            .clickable {
+                                apiCfg.onboardingComplete = false
+                                apiCfg.userEmail = ""
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color(0xFFFF453A), modifier = Modifier.size(18.dp))
+                        Text("Sign out", color = Color(0xFFFF453A), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-                SettingsNavRow("Account", "Manage profile & photo") { activePage = "account" }
-                SettingsNavRow("Audio & Languages", "$audioLang · ${if (spatialAudio) "Atmos" else "Stereo"}") { activePage = "audio" }
-                SettingsNavRow("Downloads", "$downloadQuality · ${if (wifiOnly) "Wi-Fi" else "All"}") { activePage = "downloads" }
-                SettingsNavRow("Content Restrictions", if (restrictionsEnabled) "Enabled" else "Off") { activePage = "restrictions" }
-                SettingsNavRow("Accessibility & Sign Language", if (signLanguage) "On" else "Off") { activePage = "accessibility" }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Dark Appearance", style = MaterialTheme.typography.titleMedium)
-                    Switch(checked = darkTheme, onCheckedChange = { onToggleTheme() })
+            }
+
+            "notifications" -> {
+                val nCtx = LocalContext.current
+                val nCfg = remember(nCtx) { com.appletv.clone.data.ApiConfig(nCtx) }
+                var newRel by remember { mutableStateOf(nCfg.notifNewReleases) }
+                var rems by remember { mutableStateOf(nCfg.notifReminders) }
+                var dls by remember { mutableStateOf(nCfg.notifDownloads) }
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Notifications", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .padding(horizontal = 14.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("New Releases", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Get notified when new movies & episodes arrive.", color = Color.White.copy(0.55f), fontSize = 12.5.sp)
+                            }
+                            Switch(checked = newRel, onCheckedChange = { newRel = it; nCfg.notifNewReleases = it })
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Upcoming Reminders", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Alerts for titles you tapped Remind Me on.", color = Color.White.copy(0.55f), fontSize = 12.5.sp)
+                            }
+                            Switch(checked = rems, onCheckedChange = { rems = it; nCfg.notifReminders = it })
+                        }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Download Complete", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+                                Text("Notify when offline downloads finish.", color = Color.White.copy(0.55f), fontSize = 12.5.sp)
+                            }
+                            Switch(checked = dls, onCheckedChange = { dls = it; nCfg.notifDownloads = it })
+                        }
+                    }
+                }
+            }
+
+            "privacy" -> {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Privacy Policy", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Your Data Stays Yours", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Your profile name, custom photo, watchlist, watch progress, and preferences are stored locally on your device. No personal analytics or tracking data is sold or shared.",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                        )
+                    }
+                }
+            }
+
+            "licenses" -> {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Licenses & Attribution", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2C2C2E))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("TMDB & JustWatch", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming provider availability is supplied by JustWatch.",
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        Text("Open Source Libraries", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Jetpack Compose · AndroidX Media3 ExoPlayer · Coil · Haze Liquid Glass · Axum · Grammers",
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
                 }
             }
 
             "account" -> {
+                val accCtx = LocalContext.current
+                val accCfg = remember(accCtx) { com.appletv.clone.data.ApiConfig(accCtx) }
+                var nameInput by remember { mutableStateOf(accCfg.profileName) }
+                val emailText = accCfg.userEmail.ifBlank { "Not signed in" }
+
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Edit Profile",
+                        text = "Account",
                         color = Color.White,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(22.dp))
 
-                    // Centered Apple-style avatar preview with persistent photo + edit pill
+                    // Clean circular avatar (no EDIT overlay, no 4 colored circle swatches)
                     Box(
                         modifier = Modifier
-                            .size(104.dp)
+                            .size(96.dp)
                             .clip(CircleShape)
-                            .background(Brush.linearGradient(avatarGradients[avatarIndex % avatarGradients.size]))
-                            .border(2.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                            .clickable {
-                                photoPickerLauncher.launch(
-                                    androidx.activity.result.PickVisualMediaRequest(
-                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
-                                    ),
-                                )
-                            },
+                            .background(Color(0xFF1C1C1E))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (profilePhotoUri.isNotBlank()) {
@@ -4195,70 +4823,19 @@ private fun ProfileSheetContent(
                                 text = profileInitials,
                                 color = Color.White,
                                 fontFamily = SfProRoundedFamily,
-                                fontSize = 36.sp,
+                                fontSize = 32.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.52f))
-                                .padding(vertical = 4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("EDIT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                         }
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    if (profilePhotoUri.isNotBlank()) {
-                        Text(
-                            text = "Remove Photo",
-                            color = Color(0xFFFF453A),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onUpdateProfilePhoto("") }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        avatarGradients.forEachIndexed { idx, colors ->
-                            Box(
-                                modifier = Modifier
-                                    .size(if (idx == avatarIndex) 44.dp else 38.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(colors))
-                                    .border(
-                                        width = if (idx == avatarIndex) 2.5.dp else 0.dp,
-                                        color = if (idx == avatarIndex) Color.White else Color.Transparent,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable { avatarIndex = idx },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(profileInitials, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(20.dp))
-                    OutlinedTextField(
-                        value = profileName,
-                        onValueChange = { profileName = it },
-                        label = { Text("Display Name") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                    Text(
+                        text = emailText,
+                        color = Color.White.copy(alpha = 0.60f),
+                        fontSize = 14.sp,
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
                             photoPickerLauncher.launch(
@@ -4267,14 +4844,73 @@ private fun ProfileSheetContent(
                                 ),
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF), contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1C1C1E), contentColor = Color.White),
                         shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 9.dp),
                     ) {
                         Text(
-                            if (profilePhotoUri.isNotBlank()) "Change Profile Photo" else "Choose Profile Photo",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            if (profilePhotoUri.isNotBlank()) "Edit photo" else "Add photo",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    if (profilePhotoUri.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Remove Photo",
+                            color = Color(0xFFFF453A),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onUpdateProfilePhoto("") }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+                    // Unified #1C1C1E grouped card with prefilled Name & Email
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF1C1C1E)),
+                    ) {
+                        OutlinedTextField(
+                            value = nameInput,
+                            onValueChange = {
+                                nameInput = it
+                                accCfg.profileName = it.ifBlank { "Jishnu PG" }
+                                profileName = accCfg.profileName
+                            },
+                            label = { Text("Full name", color = Color.White.copy(alpha = 0.52f)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                        OutlinedTextField(
+                            value = emailText,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Email", color = Color.White.copy(alpha = 0.52f)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedTextColor = Color.White.copy(alpha = 0.72f),
+                                unfocusedTextColor = Color.White.copy(alpha = 0.72f),
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }

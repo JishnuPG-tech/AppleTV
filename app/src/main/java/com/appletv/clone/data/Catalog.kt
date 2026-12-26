@@ -19,6 +19,27 @@ data class CastMember(
     val profileUrl: String? = null,
 )
 
+data class WatchProviderInfo(
+    val name: String,
+    val logoUrl: String,
+)
+
+data class UpcomingEntry(
+    val id: String,
+    val tmdbId: Long,
+    val kind: String, // "movie" | "tv"
+    val title: String,
+    val overview: String,
+    val releaseDate: String,
+    val region: String,
+    val language: String,
+    val genres: List<String>,
+    val posterUrl: String?,
+    val backdropUrl: String?,
+    val popularity: Double,
+    val providers: List<WatchProviderInfo> = emptyList(),
+)
+
 data class MediaItem(
     val id: String,
     val title: String,
@@ -46,7 +67,7 @@ data class MediaItem(
 enum class TvTab(val label: String) {
     HOME("Home"),
     ORIGINALS("TV+"),
-    STORE("Store"),
+    STORE("Upcoming"),
     LIBRARY("Library"),
     SEARCH("Search"),
 }

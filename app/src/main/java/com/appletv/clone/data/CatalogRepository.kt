@@ -183,4 +183,69 @@ class CatalogRepository(private val config: ApiConfig) {
             }
         }
     }
+
+    suspend fun fetchUpcoming(region: String = "IN"): List<UpcomingEntry> = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(config.upcomingUrl(region)).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                requestMethod = "GET"
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) return@withContext emptyList()
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(body)
+            val arr = obj.optJSONArray("items") ?: return@withContext emptyList()
+            fun JSONObject.optCleanStr(key: String): String? {
+                if (!has(key) || isNull(key)) return null
+                return optString(key).trim().takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            }
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val genres = buildList {
+                        val gArr = o.optJSONArray("genres")
+                        if (gArr != null) {
+                            for (g in 0 until gArr.length()) {
+                                gArr.optString(g).trim().takeIf { it.isNotEmpty() }?.let(::add)
+                            }
+                        }
+                    }
+                    val providers = buildList {
+                        val pArr = o.optJSONArray("providers")
+                        if (pArr != null) {
+                            for (p in 0 until pArr.length()) {
+                                val po = pArr.optJSONObject(p) ?: continue
+                                val pName = po.optCleanStr("name") ?: continue
+                                val pLogo = po.optCleanStr("logo_url") ?: continue
+                                add(WatchProviderInfo(pName, pLogo))
+                            }
+                        }
+                    }
+                    add(
+                        UpcomingEntry(
+                            id = o.optCleanStr("id") ?: "upcoming_$i",
+                            tmdbId = o.optLong("tmdb_id", 0L),
+                            kind = o.optCleanStr("kind") ?: "movie",
+                            title = o.optCleanStr("title") ?: "Untitled",
+                            overview = o.optCleanStr("overview").orEmpty(),
+                            releaseDate = o.optCleanStr("release_date").orEmpty(),
+                            region = o.optCleanStr("region") ?: region,
+                            language = o.optCleanStr("language") ?: "en",
+                            genres = genres,
+                            posterUrl = o.optCleanStr("poster_url"),
+                            backdropUrl = o.optCleanStr("backdrop_url"),
+                            popularity = o.optDouble("popularity", 0.0),
+                            providers = providers,
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        } finally {
+            conn?.disconnect()
+        }
+    }
 }

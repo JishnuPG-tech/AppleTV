@@ -1,6 +1,8 @@
 package com.appletv.clone.ui.components
 
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -45,27 +47,30 @@ fun VlcVideoSurface(
     }
     val mediaPlayer = remember(libVlc) { MediaPlayer(libVlc) }
 
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     LaunchedEffect(mediaPlayer) {
         mediaPlayer.setEventListener { event ->
-            when (event.type) {
-                MediaPlayer.Event.Opening -> onStatus("Connecting…")
-                MediaPlayer.Event.Buffering -> {
-                    val pct = event.buffering.toInt()
-                    onStatus(if (pct < 100) "Buffering $pct%…" else "")
-                }
-                MediaPlayer.Event.Playing -> {
-                    onStatus("")
-                    onPlayingChanged(true)
-                }
-                MediaPlayer.Event.Paused -> onPlayingChanged(false)
-                MediaPlayer.Event.EndReached -> {
-                    onStatus("Ended")
-                    onPlayingChanged(false)
-                }
-                MediaPlayer.Event.EncounteredError -> {
-                    Log.e("AppleTVVLC", "EncounteredError url=$streamUrl")
-                    onStatus("Playback error")
-                    onPlayingChanged(false)
+            mainHandler.post {
+                when (event.type) {
+                    MediaPlayer.Event.Opening -> onStatus("Connecting…")
+                    MediaPlayer.Event.Buffering -> {
+                        val pct = event.buffering.toInt()
+                        onStatus(if (pct < 100) "Buffering $pct%…" else "")
+                    }
+                    MediaPlayer.Event.Playing -> {
+                        onStatus("")
+                        onPlayingChanged(true)
+                    }
+                    MediaPlayer.Event.Paused -> onPlayingChanged(false)
+                    MediaPlayer.Event.EndReached -> {
+                        onStatus("Ended")
+                        onPlayingChanged(false)
+                    }
+                    MediaPlayer.Event.EncounteredError -> {
+                        Log.e("AppleTVVLC", "EncounteredError")
+                        onStatus("Playback error")
+                        onPlayingChanged(false)
+                    }
                 }
             }
         }

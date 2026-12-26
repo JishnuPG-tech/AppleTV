@@ -1,13 +1,28 @@
 package com.appletv.clone.data
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 /**
  * Mirrors Apple TV's BagProvider dynamic configuration using SharedPreferences.
- * Points to the user's Apex / Rust Telegram streaming server on Render or HF Spaces.
+ * Sensitive credentials (authToken, apiKey, userEmail) use EncryptedSharedPreferences.
  */
 class ApiConfig(context: Context) {
     private val prefs = context.getSharedPreferences("appletv_api_config", Context.MODE_PRIVATE)
+    private val securePrefs: SharedPreferences = runCatching {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            context,
+            "appletv_secure_config",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }.getOrElse { prefs }
 
     var baseUrl: String
         get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL)?.trimEnd('/').orEmpty()
@@ -16,9 +31,9 @@ class ApiConfig(context: Context) {
         }
 
     var apiKey: String
-        get() = prefs.getString(KEY_API_KEY, "").orEmpty()
+        get() = securePrefs.getString(KEY_API_KEY, "").orEmpty()
         set(value) {
-            prefs.edit().putString(KEY_API_KEY, value.trim()).apply()
+            securePrefs.edit().putString(KEY_API_KEY, value.trim()).apply()
         }
 
     var onboardingComplete: Boolean
@@ -28,9 +43,9 @@ class ApiConfig(context: Context) {
         }
 
     var userEmail: String
-        get() = prefs.getString(KEY_USER_EMAIL, "").orEmpty()
+        get() = securePrefs.getString(KEY_USER_EMAIL, "").orEmpty()
         set(value) {
-            prefs.edit().putString(KEY_USER_EMAIL, value.trim()).apply()
+            securePrefs.edit().putString(KEY_USER_EMAIL, value.trim()).apply()
         }
 
     var profileName: String
@@ -57,14 +72,39 @@ class ApiConfig(context: Context) {
             prefs.edit().putStringSet(KEY_WATCHLIST_IDS, value).apply()
         }
 
-    var authToken: String
-        get() = prefs.getString(KEY_AUTH_TOKEN, "").orEmpty()
+    var downloadPath: String
+        get() = prefs.getString(KEY_DOWNLOAD_PATH, "Movies (Default)").orEmpty().ifBlank { "Movies (Default)" }
         set(value) {
-            prefs.edit().putString(KEY_AUTH_TOKEN, value.trim()).apply()
+            prefs.edit().putString(KEY_DOWNLOAD_PATH, value.trim()).apply()
+        }
+
+    var notifNewReleases: Boolean
+        get() = prefs.getBoolean(KEY_NOTIF_NEW_RELEASES, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_NOTIF_NEW_RELEASES, value).apply()
+        }
+
+    var notifReminders: Boolean
+        get() = prefs.getBoolean(KEY_NOTIF_REMINDERS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_NOTIF_REMINDERS, value).apply()
+        }
+
+    var notifDownloads: Boolean
+        get() = prefs.getBoolean(KEY_NOTIF_DOWNLOADS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_NOTIF_DOWNLOADS, value).apply()
+        }
+
+    var authToken: String
+        get() = securePrefs.getString(KEY_AUTH_TOKEN, "").orEmpty()
+        set(value) {
+            securePrefs.edit().putString(KEY_AUTH_TOKEN, value.trim()).apply()
         }
 
     fun healthUrl(): String = "$baseUrl/ping"
     fun catalogUrl(): String = "$baseUrl/tg-stream/catalog"
+    fun upcomingUrl(region: String = "IN"): String = "$baseUrl/tg-stream/upcoming?region=$region"
     fun loginUrl(): String = "$baseUrl/tg-stream/auth/login"
     fun streamUrl(chatId: Long, messageId: Long): String =
         "$baseUrl/tg-stream/stream/$chatId/$messageId/video.mp4"
@@ -79,6 +119,10 @@ class ApiConfig(context: Context) {
         private const val KEY_PROFILE_PHOTO_URI = "profile_photo_uri"
         private const val KEY_AVATAR_INDEX = "avatar_index"
         private const val KEY_WATCHLIST_IDS = "watchlist_ids"
+        private const val KEY_DOWNLOAD_PATH = "download_path"
+        private const val KEY_NOTIF_NEW_RELEASES = "notif_new_releases"
+        private const val KEY_NOTIF_REMINDERS = "notif_reminders"
+        private const val KEY_NOTIF_DOWNLOADS = "notif_downloads"
         private const val KEY_AUTH_TOKEN = "auth_token"
     }
 }
