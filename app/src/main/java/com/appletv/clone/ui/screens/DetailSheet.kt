@@ -89,6 +89,7 @@ internal fun DetailSheetContent(
     onToggleWatchlist: () -> Unit,
     onDownload: () -> Unit,
     onPlayEpisode: (com.appletv.clone.data.Episode) -> Unit,
+    onDownloadEpisode: (com.appletv.clone.data.Episode) -> Unit = { onDownload() },
 ) {
     val context = LocalContext.current
     Column(
@@ -232,72 +233,50 @@ internal fun DetailSheetContent(
                 val activeEpisodes = bySeason[selectedSeason].orEmpty().sortedBy { it.number }
 
                 Spacer(Modifier.height(22.dp))
-                // Interactive Season N ↕ Picker (Apple TV style)
-                Box {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { if (seasonKeys.size > 1) seasonMenuExpanded = true }
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Season $selectedSeason",
-                            color = Color.White,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Filled.UnfoldMore,
-                            contentDescription = "Select Season",
-                            tint = Color.White.copy(alpha = 0.72f),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = seasonMenuExpanded,
-                        onDismissRequest = { seasonMenuExpanded = false },
-                        containerColor = Color(0xFF1C1C1E),
-                    ) {
-                        seasonKeys.forEach { sNum ->
-                            val sEps = bySeason[sNum].orEmpty()
-                            val watchedCount = sEps.count {
-                                val p = progressEntries[com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, it.season, it.number)]?.progress ?: 0f
-                                p >= 0.90f
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = "Season $sNum",
-                                            color = Color.White,
-                                            fontWeight = if (sNum == selectedSeason) FontWeight.Bold else FontWeight.Normal,
-                                        )
-                                        Text(
-                                            text = if (watchedCount > 0) "${sEps.size} eps · $watchedCount watched" else "${sEps.size} eps",
-                                            color = Color.White.copy(alpha = 0.58f),
-                                            fontSize = 12.sp,
-                                        )
-                                        if (sEps.isNotEmpty() && watchedCount == sEps.size) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = "Completed",
-                                                tint = Color(0xFF30D158),
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    selectedSeason = sNum
-                                    seasonMenuExpanded = false
-                                },
+                // Interactive Season N ↕ Picker (LiquidDroid LiquidMenu)
+                dev.liquiddroid.compose.LiquidMenu(
+                    expanded = seasonMenuExpanded,
+                    onExpandedChange = { seasonMenuExpanded = it },
+                    itemCount = seasonKeys.size,
+                    anchor = { open ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { if (seasonKeys.size > 1) open() }
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Season $selectedSeason",
+                                color = Color.White,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Filled.UnfoldMore,
+                                contentDescription = "Select Season",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
+                    },
+                ) { layer, close ->
+                    seasonKeys.forEach { sNum ->
+                        val sEps = bySeason[sNum].orEmpty()
+                        val watchedCount = sEps.count {
+                            val p = progressEntries[com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, it.season, it.number)]?.progress ?: 0f
+                            p >= 0.90f
+                        }
+                        val meta = if (watchedCount > 0) "${sEps.size} eps · $watchedCount watched" else "${sEps.size} eps"
+                        dev.liquiddroid.compose.LiquidMenuItem(
+                            title = "Season $sNum ($meta)",
+                            backdrop = layer,
+                            onClick = {
+                                selectedSeason = sNum
+                                close()
+                            },
+                        )
                     }
                 }
 
@@ -460,21 +439,11 @@ internal fun DetailSheetContent(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.14f))
-                                                .clickable(onClick = onDownload),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.ArrowDownward,
-                                                contentDescription = "Download Episode",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                        }
+                                        com.appletv.clone.ui.components.AppleDownloadCircleButton(
+                                            downloadKey = "${item.id}_s${ep.season}_e${ep.number}",
+                                            size = 28.dp,
+                                            onClick = { onDownloadEpisode(ep) },
+                                        )
                                         Box {
                                             Icon(
                                                 imageVector = Icons.Filled.MoreHoriz,

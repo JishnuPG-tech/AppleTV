@@ -1,7 +1,8 @@
 package com.appletv.clone.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,7 +12,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -32,9 +37,6 @@ import androidx.compose.ui.unit.sp
 import com.appletv.clone.R
 import com.appletv.clone.data.TvTab
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 
 private val Accent = Color(0xFF3EA6FF)
 
@@ -45,31 +47,26 @@ private val PrimaryTabs = listOf(
     TvTab.LIBRARY to "Library",
 )
 
-/** Real frosted Liquid-Glass surface with live Haze blur + top/bottom specular rim. */
-private fun Modifier.glass(haze: HazeState) = this
+private val GlassBorderBrush = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.42f),
+    0.45f to Color.White.copy(alpha = 0.08f),
+    1f to Color.White.copy(alpha = 0.24f),
+)
+
+private val GlassSurfaceBrush = Brush.verticalGradient(
+    0f to Color(0xFF2C2C2E).copy(alpha = 0.78f),
+    1f to Color(0xFF1C1C1E).copy(alpha = 0.86f),
+)
+
+/** High-performance Liquid Glass pill surface (GPU-only, zero blur readback stall). */
+private fun Modifier.fastLiquidGlass() = this
     .clip(CircleShape)
-    .hazeEffect(
-        state = haze,
-        style = HazeStyle(
-            backgroundColor = Color(0xFF1C1C1E),
-            tints = listOf(HazeTint(Color(0xFF2C2C2E).copy(alpha = 0.68f))),
-            blurRadius = 24.dp,
-            noiseFactor = 0.03f,
-        ),
-    )
-    .border(
-        width = 1.dp,
-        brush = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.45f),
-            0.5f to Color.White.copy(alpha = 0.06f),
-            1f to Color.White.copy(alpha = 0.28f),
-        ),
-        shape = CircleShape,
-    )
+    .background(GlassSurfaceBrush)
+    .border(width = 0.9.dp, brush = GlassBorderBrush, shape = CircleShape)
 
 @Composable
 fun GlassNavBar(
-    haze: HazeState,
+    @Suppress("UNUSED_PARAMETER") haze: HazeState,
     selectedTab: TvTab,
     onSelect: (TvTab) -> Unit,
     onSearch: () -> Unit,
@@ -78,11 +75,12 @@ fun GlassNavBar(
     val selectedIndex = PrimaryTabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
     val searchActive = selectedTab == TvTab.SEARCH
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -90,55 +88,83 @@ fun GlassNavBar(
             Modifier
                 .weight(1f)
                 .height(62.dp)
-                .glass(haze)
-                .padding(horizontal = 6.dp, vertical = 5.dp)
+                .fastLiquidGlass()
+                .padding(horizontal = 6.dp, vertical = 5.dp),
         ) {
-            val itemWidth = maxWidth / PrimaryTabs.size
-            val pillX by animateDpAsState(
-                targetValue = itemWidth * selectedIndex,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
-                label = "pill",
+            val itemWidthDp = maxWidth / PrimaryTabs.size
+            val itemWidthPx = with(density) { itemWidthDp.toPx() }
+            // GPU-only translationX animation — zero layout pass on every frame.
+            val pillOffsetPx by animateFloatAsState(
+                targetValue = itemWidthPx * selectedIndex,
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                label = "nav_pill_tx",
+            )
+            val pillAlpha by animateFloatAsState(
+                targetValue = if (searchActive) 0f else 1f,
+                animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                label = "nav_pill_alpha",
             )
 
-            if (!searchActive) {
-                // Smooth wide oval frosted lens behind the selected tab
-                Box(
-                    Modifier
-                        .offset(x = pillX + 2.dp)
-                        .width(itemWidth - 4.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(26.dp))
-                )
-            }
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        translationX = pillOffsetPx
+                        alpha = pillAlpha
+                    }
+                    .width(itemWidthDp)
+                    .fillMaxHeight()
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(26.dp)),
+            )
 
             Row(Modifier.fillMaxSize()) {
                 PrimaryTabs.forEach { (tab, label) ->
                     val isSelected = tab == selectedTab
                     val color by animateColorAsState(
-                        if (isSelected) Accent else Color.White,
-                        label = "tint",
+                        targetValue = if (isSelected) Accent else Color.White,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "nav_tint",
+                    )
+                    val scale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.04f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "nav_scale",
                     )
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
                             .selectable(
                                 selected = isSelected,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 role = Role.Tab,
                                 onClick = {
-                                    if (!isSelected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(tab)
+                                    if (!isSelected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(tab)
+                                    }
                                 },
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         when (tab) {
-                            TvTab.HOME -> Icon(Icons.Rounded.Home, null, tint = color, modifier = Modifier.size(26.dp))
+                            TvTab.HOME -> Icon(
+                                Icons.Rounded.Home,
+                                contentDescription = null,
+                                tint = color,
+                                modifier = Modifier.size(26.dp),
+                            )
                             TvTab.ORIGINALS -> Box(
                                 modifier = Modifier
                                     .size(width = 28.dp, height = 22.dp)
@@ -192,7 +218,7 @@ fun GlassNavBar(
                         }
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            label,
+                            text = label,
                             color = color,
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
@@ -204,13 +230,15 @@ fun GlassNavBar(
             }
         }
 
-        // Separate round glass search button
+        // Detached round Liquid Glass search button
         Box(
             modifier = Modifier
                 .size(62.dp)
-                .glass(haze)
+                .fastLiquidGlass()
                 .selectable(
                     selected = searchActive,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
                     role = Role.Button,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

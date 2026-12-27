@@ -138,25 +138,11 @@ internal fun StoreScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                 ) {
                     items(filters) { label ->
                         val active = label == selectedFilter
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) Color(0xFF4A4858) else Color.Transparent)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (active) Color.Transparent else Color.White.copy(alpha = 0.28f),
-                                    shape = CircleShape,
-                                )
-                                .clickable { selectedFilter = label }
-                                .padding(horizontal = 18.dp, vertical = 7.dp),
-                        ) {
-                            Text(
-                                text = label,
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
+                        dev.liquiddroid.compose.LiquidButton(
+                            title = label,
+                            onClick = { selectedFilter = label },
+                            style = if (active) dev.liquiddroid.liquid.ButtonStyle.Prominent else dev.liquiddroid.liquid.ButtonStyle.Regular,
+                        )
                     }
                 }
             }

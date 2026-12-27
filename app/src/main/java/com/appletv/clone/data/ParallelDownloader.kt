@@ -9,6 +9,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -50,6 +51,7 @@ object ParallelDownloader {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val pauseFlags = ConcurrentHashMap<String, AtomicBoolean>()
+    private val lastTapMs = ConcurrentHashMap<String, Long>()
 
     private val _downloads = MutableStateFlow<Map<String, DownloadTaskState>>(emptyMap())
     val downloads: StateFlow<Map<String, DownloadTaskState>> = _downloads.asStateFlow()
@@ -126,17 +128,32 @@ object ParallelDownloader {
     }
 
     private fun updateState(state: DownloadTaskState) {
-        _downloads.value = _downloads.value.toMutableMap().apply { put(state.itemId, state) }
+        _downloads.update { it + (state.itemId to state) }
     }
 
-    fun startOrToggle(context: Context, itemId: String, title: String, url: String) {
+    /** Returns the resulting status message for UI feedback, or null if debounced/ignored. */
+    fun startOrToggle(context: Context, itemId: String, title: String, url: String): String? {
+        val now = System.currentTimeMillis()
+        val last = lastTapMs[itemId] ?: 0L
+        if (now - last < 650L) return null
+        lastTapMs[itemId] = now
+
         val current = _downloads.value[itemId]
-        if (current?.status == DownloadStatus.DOWNLOADING) {
-            pause(context, itemId)
-            return
+        return when (current?.status) {
+            DownloadStatus.DOWNLOADING -> {
+                pause(context, itemId)
+                "Paused · $title"
+            }
+            DownloadStatus.COMPLETED -> "Already downloaded · $title"
+            DownloadStatus.PAUSED, DownloadStatus.FAILED -> {
+                start(context.applicationContext, itemId, title, url)
+                "Resumed · $title"
+            }
+            else -> {
+                start(context.applicationContext, itemId, title, url)
+                "Download started · $title"
+            }
         }
-        if (current?.status == DownloadStatus.COMPLETED) return
-        start(context.applicationContext, itemId, title, url)
     }
 
     fun pause(context: Context, itemId: String) {
@@ -152,7 +169,7 @@ object ParallelDownloader {
         pauseFlags[itemId]?.set(true)
         activeJobs.remove(itemId)?.cancel()
         pauseFlags.remove(itemId)
-        _downloads.value = _downloads.value.toMutableMap().apply { remove(itemId) }
+        _downloads.update { it - itemId }
         runCatching {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(itemId.hashCode())
@@ -190,6 +207,7 @@ object ParallelDownloader {
 
                 // Determine exact remote size via 1-byte Range probe
                 val probe = (URL(url).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
                     setRequestProperty("Range", "bytes=0-0")
                     connectTimeout = 10_000
                     readTimeout = 15_000
@@ -200,7 +218,7 @@ object ParallelDownloader {
                     ?: 0L
                 probe.disconnect()
 
-                val startOffset = if (metaFile.exists() && partFile.exists()) {
+                val startOffset = if (metaFile.exists() && partFile.exists() && totalSize > 0L) {
                     metaFile.readText().trim().toLongOrNull()?.coerceIn(0L, totalSize) ?: 0L
                 } else 0L
 
@@ -271,8 +289,13 @@ object ParallelDownloader {
                     updateState(done)
                     notifyProgress(context, done)
                 }
-            }.onFailure {
-                if (!paused.get() && it !is CancellationException) {
+            }.onFailure { err ->
+                if (!paused.get() && err !is CancellationException) {
+                    val reason = "${err.javaClass.simpleName}: ${err.message ?: "unknown error"}"
+                    android.util.Log.e("ParallelDownloader", "Download failed for $itemId ($url): $reason", err)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(context, "Download failed: $reason", android.widget.Toast.LENGTH_LONG).show()
+                    }
                     val prev = _downloads.value[itemId] ?: initial
                     val fail = prev.copy(status = DownloadStatus.FAILED, speedBytesPerSec = 0L, etaSeconds = 0L)
                     updateState(fail)

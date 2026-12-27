@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.appletv.clone.ui.AppleTvUiState
 import com.appletv.clone.ui.AppleTvViewModel
+import dev.liquiddroid.compose.LiquidButton
+import dev.liquiddroid.liquid.ButtonStyle
 
 @Composable
 internal fun OriginalsScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
@@ -35,7 +36,7 @@ internal fun OriginalsScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
             }
         }
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
         item { ScreenHeader("Apple TV+", vm::openProfile) }
         item {
             LazyRow(
@@ -43,11 +44,11 @@ internal fun OriginalsScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(genres) { genre ->
-                    FilterChip(
-                        selected = state.selectedGenre == genre,
+                    val selected = state.selectedGenre == genre
+                    LiquidButton(
+                        title = genre,
                         onClick = { vm.selectGenre(genre) },
-                        label = { Text(genre) },
-                        shape = CircleShape,
+                        style = if (selected) ButtonStyle.Prominent else ButtonStyle.Regular,
                     )
                 }
             }

@@ -49,6 +49,7 @@ data class AppleTvUiState(
     val upcomingItems: List<com.appletv.clone.data.UpcomingEntry> = emptyList(),
     val upcomingLoading: Boolean = false,
     val remindedUpcomingIds: Set<String> = emptySet(),
+    val downloadBannerMessage: String? = null,
 )
 
 class AppleTvViewModel(application: Application) : AndroidViewModel(application) {
@@ -76,7 +77,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             while (true) {
                 syncFromServer()
-                kotlinx.coroutines.delay(15_000)
+                kotlinx.coroutines.delay(60_000)
             }
         }
     }
@@ -256,14 +257,26 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun enqueueDownload(context: Context, item: MediaItem, episode: Episode = item.episodes.first()) {
+    fun showDownloadBanner(message: String) {
+        _uiState.update { it.copy(downloadBannerMessage = message, syncStatus = message) }
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(2_800)
+            _uiState.update { if (it.downloadBannerMessage == message) it.copy(downloadBannerMessage = null) else it }
+        }
+    }
+
+    fun enqueueDownload(
+        context: Context,
+        item: MediaItem,
+        episode: Episode = item.episodes.first(),
+        downloadKey: String = item.id,
+        displayTitle: String = item.title,
+    ) {
         val url = episode.streamUrl ?: item.streamUrl ?: return
-        com.appletv.clone.data.ParallelDownloader.startOrToggle(context, item.id, item.title, url)
-        _uiState.update {
-            it.copy(
-                watchlistIds = it.watchlistIds + item.id,
-                syncStatus = "Downloading: ${item.title}",
-            )
+        val message = com.appletv.clone.data.ParallelDownloader.startOrToggle(context, downloadKey, displayTitle, url)
+        if (message != null) {
+            android.widget.Toast.makeText(context.applicationContext, message, android.widget.Toast.LENGTH_SHORT).show()
+            showDownloadBanner(message)
         }
     }
 }

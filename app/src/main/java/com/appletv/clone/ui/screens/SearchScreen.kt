@@ -25,6 +25,12 @@ import coil.compose.AsyncImage
 import com.appletv.clone.data.ExploreCategories
 import com.appletv.clone.ui.AppleTvUiState
 import com.appletv.clone.ui.AppleTvViewModel
+import dev.liquiddroid.compose.GlassSymbol
+import dev.liquiddroid.compose.LiquidIconButton
+import dev.liquiddroid.compose.LiquidMenu
+import dev.liquiddroid.compose.LiquidMenuItem
+import dev.liquiddroid.compose.LiquidPane
+import dev.liquiddroid.compose.LiquidSegments
 
 @Composable
 internal fun SearchScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
@@ -42,53 +48,58 @@ internal fun SearchScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
             else -> rawHits
         }
     }
+    val filterItems = remember {
+        listOf(
+            "Top Results" to "Top Results",
+            "TV Shows" to "TV Shows",
+            "Movies" to "Movies",
+        )
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(Color.Black),
         contentPadding = PaddingValues(bottom = 110.dp),
     ) {
         item { ScreenHeader("Search") }
         item {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = vm::updateSearch,
-                placeholder = { Text("Shows, Movies, and More") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+            LiquidPane(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-            )
+            ) {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = vm::updateSearch,
+                    placeholder = { Text("Shows, Movies, and More") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(Modifier.height(12.dp))
         }
         if (q.isNotEmpty()) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf("Top Results", "TV Shows", "Movies").forEach { tab ->
-                        val active = filterTab == tab
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) Color(0xFF0A84FF) else Color.Transparent)
-                                .clickable { filterTab = tab }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                tab,
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
+                LiquidSegments(
+                    items = filterItems,
+                    selected = filterTab,
+                    onSelected = { filterTab = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 Spacer(Modifier.height(8.dp))
             }
             items(hits, key = { it.id }) { item ->
                 val isSeries = item.genre.equals("Series", ignoreCase = true) || item.episodes.size > 1
+                var menuExpanded by remember(item.id) { mutableStateOf(false) }
+                val inWatchlist = item.id in state.watchlistIds
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -122,7 +133,43 @@ internal fun SearchScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                             maxLines = 1,
                         )
                     }
-                    Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = Color.White.copy(alpha = 0.65f))
+                    LiquidMenu(
+                        expanded = menuExpanded,
+                        onExpandedChange = { menuExpanded = it },
+                        itemCount = 3,
+                        anchor = { open ->
+                            LiquidIconButton(
+                                symbol = GlassSymbol.More,
+                                contentDescription = "More options",
+                                onClick = open,
+                            )
+                        },
+                    ) { layer, close ->
+                        LiquidMenuItem(
+                            title = "Play",
+                            backdrop = layer,
+                            onClick = {
+                                vm.openPlayer(item)
+                                close()
+                            },
+                        )
+                        LiquidMenuItem(
+                            title = if (inWatchlist) "Remove from Library" else "Add to Library",
+                            backdrop = layer,
+                            onClick = {
+                                vm.toggleWatchlist(item.id)
+                                close()
+                            },
+                        )
+                        LiquidMenuItem(
+                            title = "View Details",
+                            backdrop = layer,
+                            onClick = {
+                                vm.openDetail(item)
+                                close()
+                            },
+                        )
+                    }
                 }
                 HorizontalDivider(color = Color.White.copy(alpha = 0.09f), modifier = Modifier.padding(start = 82.dp, end = 16.dp))
             }

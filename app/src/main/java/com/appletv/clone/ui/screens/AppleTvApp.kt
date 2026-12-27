@@ -108,26 +108,15 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // Exact extracted Apple TV easing (fast_out_slow_in.xml) & 250ms duration
-            val appleTvEasing = remember { CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f) }
-            Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
-            AnimatedContent(
-                targetState = state.selectedTab,
-                transitionSpec = {
-                    (fadeIn(tween(250, easing = appleTvEasing)) +
-                        slideInVertically(tween(250, easing = appleTvEasing)) { it / 20 }) togetherWith
-                        fadeOut(tween(180, easing = appleTvEasing))
-                },
-                label = "tab_transition",
-            ) { tab ->
-                when (tab) {
+            // Instant, zero-bleed, opaque tab switch (prevents outgoing page sections from showing during transitions).
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                when (state.selectedTab) {
                     TvTab.HOME -> HomeScreen(state, viewModel)
                     TvTab.ORIGINALS -> OriginalsScreen(state, viewModel)
                     TvTab.STORE -> StoreScreen(state, viewModel)
                     TvTab.LIBRARY -> LibraryScreen(state, viewModel)
                     TvTab.SEARCH -> SearchScreen(state, viewModel)
                 }
-            }
             }
 
             if (onboardingStep == 7 && state.playerItem == null) {
@@ -140,6 +129,40 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 2.dp),
                 )
+            }
+
+            // Floating Liquid Glass download feedback pill (Download started / Paused / Resumed / Already downloaded)
+            AnimatedVisibility(
+                visible = state.downloadBannerMessage != null,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
+                exit = fadeOut(tween(160)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp, start = 20.dp, end = 20.dp),
+            ) {
+                dev.liquiddroid.compose.LiquidPane {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            tint = Color(0xFF3EA6FF),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = state.downloadBannerMessage.orEmpty(),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
 
             // Detail Sheet
@@ -158,6 +181,15 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                         onToggleWatchlist = { viewModel.toggleWatchlist(item.id) },
                         onDownload = { viewModel.enqueueDownload(context, item) },
                         onPlayEpisode = { ep -> viewModel.openPlayer(item, ep) },
+                        onDownloadEpisode = { ep ->
+                            viewModel.enqueueDownload(
+                                context = context,
+                                item = item,
+                                episode = ep,
+                                downloadKey = "${item.id}_s${ep.season}_e${ep.number}",
+                                displayTitle = "${item.title} S${ep.season}E${ep.number}",
+                            )
+                        },
                     )
                 }
             }
@@ -192,17 +224,11 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = (-0.5).sp,
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.14f))
-                                    .applePressScale()
-                                    .clickable { viewModel.closeProfile() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
+                            dev.liquiddroid.compose.LiquidIconButton(
+                                symbol = dev.liquiddroid.compose.GlassSymbol.Close,
+                                contentDescription = "Close",
+                                onClick = { viewModel.closeProfile() },
+                            )
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             ProfileSheetContent(
@@ -1010,7 +1036,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Make this a kid's profile", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = isKidsProfile, onCheckedChange = { isKidsProfile = it })
+                        dev.liquiddroid.compose.LiquidSwitch(checked = isKidsProfile, onCheckedChange = { isKidsProfile = it })
                     }
 
                     Spacer(Modifier.weight(1f))
@@ -1556,7 +1582,7 @@ private fun ProfileSheetContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("Dark Appearance", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
-                            Switch(checked = darkTheme, onCheckedChange = { onToggleTheme() })
+                            dev.liquiddroid.compose.LiquidSwitch(checked = darkTheme, onCheckedChange = { onToggleTheme() })
                         }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                         SettingsNavRow("Privacy Policy", "How your data is handled") { activePage = "privacy" }
@@ -1605,7 +1631,7 @@ private fun ProfileSheetContent(
                                 Text("New Releases", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
                                 Text("Get notified when new movies & episodes arrive.", color = Color.White.copy(0.55f), fontSize = 12.5.sp)
                             }
-                            Switch(checked = newRel, onCheckedChange = { newRel = it; nCfg.notifNewReleases = it })
+                            dev.liquiddroid.compose.LiquidSwitch(checked = newRel, onCheckedChange = { newRel = it; nCfg.notifNewReleases = it })
                         }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1613,7 +1639,7 @@ private fun ProfileSheetContent(
                                 Text("Upcoming Reminders", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
                                 Text("Alerts for titles you tapped Remind Me on.", color = Color.White.copy(0.55f), fontSize = 12.5.sp)
                             }
-                            Switch(checked = rems, onCheckedChange = { rems = it; nCfg.notifReminders = it })
+                            dev.liquiddroid.compose.LiquidSwitch(checked = rems, onCheckedChange = { rems = it; nCfg.notifReminders = it })
                         }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1621,7 +1647,7 @@ private fun ProfileSheetContent(
                                 Text("Download Complete", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
                                 Text("Notify when offline downloads finish.", color = Color.White.copy(0.55f), fontSize = 12.5.sp)
                             }
-                            Switch(checked = dls, onCheckedChange = { dls = it; nCfg.notifDownloads = it })
+                            dev.liquiddroid.compose.LiquidSwitch(checked = dls, onCheckedChange = { dls = it; nCfg.notifDownloads = it })
                         }
                     }
                 }
@@ -1833,14 +1859,14 @@ private fun ProfileSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
-                Button(
+                dev.liquiddroid.compose.LiquidButton(
+                    title = if (isSyncing) "Syncing…" else "Save & Sync Catalog",
                     onClick = { onSaveAndSync(urlInput, keyInput) },
                     enabled = !isSyncing,
-                    shape = CircleShape,
+                    loading = isSyncing,
+                    style = dev.liquiddroid.liquid.ButtonStyle.Prominent,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (isSyncing) "Syncing…" else "Save & Sync Catalog")
-                }
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(syncStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
@@ -1850,7 +1876,7 @@ private fun ProfileSheetContent(
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Spatial Audio / Atmos")
-                    Switch(checked = spatialAudio, onCheckedChange = { spatialAudio = it })
+                    dev.liquiddroid.compose.LiquidSwitch(checked = spatialAudio, onCheckedChange = { spatialAudio = it })
                 }
                 listOf("English", "Malayalam", "Hindi", "Tamil").forEach { lang ->
                     SettingsNavRow(lang, if (audioLang == lang) "Selected" else "") { audioLang = lang }
@@ -1862,7 +1888,7 @@ private fun ProfileSheetContent(
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Download over Wi-Fi Only")
-                    Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it })
+                    dev.liquiddroid.compose.LiquidSwitch(checked = wifiOnly, onCheckedChange = { wifiOnly = it })
                 }
                 listOf("High (1080p)", "4K HDR", "Fast (720p)").forEach { q ->
                     SettingsNavRow(q, if (downloadQuality == q) "Selected" else "") { downloadQuality = q }
@@ -1874,7 +1900,7 @@ private fun ProfileSheetContent(
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Enable Parental Controls")
-                    Switch(checked = restrictionsEnabled, onCheckedChange = { restrictionsEnabled = it })
+                    dev.liquiddroid.compose.LiquidSwitch(checked = restrictionsEnabled, onCheckedChange = { restrictionsEnabled = it })
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Movies Rating Limit")
@@ -1891,7 +1917,7 @@ private fun ProfileSheetContent(
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Sign Language Interpretation")
-                    Switch(checked = signLanguage, onCheckedChange = { signLanguage = it })
+                    dev.liquiddroid.compose.LiquidSwitch(checked = signLanguage, onCheckedChange = { signLanguage = it })
                 }
             }
         }
