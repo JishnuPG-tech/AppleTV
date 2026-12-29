@@ -25,7 +25,7 @@ data class AppleTvUiState(
     val heroIndex: Int = 0,
     val selectedGenre: String = "All",
     val searchQuery: String = "",
-    val watchlistIds: Set<String> = setOf("severance", "silo"),
+    val watchlistIds: Set<String> = emptySet(),
     val catalog: List<MediaItem> = emptyList(),
     val isInitialLoading: Boolean = true,
     val detailItem: MediaItem? = null,
@@ -350,7 +350,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                         isSyncing = false,
                         isInitialLoading = false,
                         isServerLive = false,
-                        authError = "Session expired or revoked. Please sign in again.",
+                        authError = null,
                         syncStatus = result.statusMessage,
                     )
                 }
