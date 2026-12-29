@@ -131,8 +131,12 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     fun openDetail(item: MediaItem) = _uiState.update { it.copy(detailItem = item) }
     fun closeDetail() = _uiState.update { it.copy(detailItem = null) }
 
-    fun openPlayer(item: MediaItem, episode: Episode = item.episodes.first()) = _uiState.update {
-        it.copy(playerItem = item, playerEpisode = episode, isPlaying = true)
+    fun openPlayer(item: MediaItem, episode: Episode? = item.episodes.firstOrNull()) {
+        val playableUrl = episode?.streamUrl ?: item.streamUrl
+        if (playableUrl.isNullOrBlank()) return
+        _uiState.update {
+            it.copy(playerItem = item, playerEpisode = episode, isPlaying = true)
+        }
     }
 
     fun closePlayer() = _uiState.update { it.copy(playerItem = null, playerEpisode = null) }
@@ -394,11 +398,11 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     fun enqueueDownload(
         context: Context,
         item: MediaItem,
-        episode: Episode = item.episodes.first(),
+        episode: Episode? = item.episodes.firstOrNull(),
         downloadKey: String = item.id,
         displayTitle: String = item.title,
     ) {
-        val url = episode.streamUrl ?: item.streamUrl ?: return
+        val url = episode?.streamUrl ?: item.streamUrl ?: return
         val message = com.appletv.clone.data.ParallelDownloader.startOrToggle(context, downloadKey, displayTitle, url)
         if (message != null) {
             android.widget.Toast.makeText(context.applicationContext, message, android.widget.Toast.LENGTH_SHORT).show()
