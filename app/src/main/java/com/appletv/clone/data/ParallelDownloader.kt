@@ -178,7 +178,7 @@ object ParallelDownloader {
         val task = _downloads.value[itemId]
         val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
         val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val dir = findDir(context, safeName)
+        val dir = dirOf(context, safeName)
         val completed = File(dir, "$safeName.mkv")
         if (completed.exists() && completed.length() > 0L) {
             return android.net.Uri.fromFile(completed).toString()
@@ -224,7 +224,7 @@ object ParallelDownloader {
             nm.cancel(itemId.hashCode())
             val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
             val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val dir = findDir(context, safeName)
+            val dir = dirOf(context, safeName)
             File(dir, "$safeName.part").delete()
             File(dir, "$safeName.pos").delete()
             File(dir, "$safeName.pos").delete()
