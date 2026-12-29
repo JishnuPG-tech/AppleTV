@@ -170,6 +170,24 @@ object ParallelDownloader {
         notifyProgress(context.applicationContext, next)
     }
 
+    fun localFileUri(context: Context, itemId: String): String? {
+        val dir = getDownloadDir(context)
+        val task = _downloads.value[itemId]
+        val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
+        val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val completed = File(dir, "$safeName.mkv")
+        if (completed.exists() && completed.length() > 0L) {
+            return android.net.Uri.fromFile(completed).toString()
+        }
+        val oldDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
+        val oldSafeName = itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val oldCompleted = File(oldDir, "$oldSafeName.mkv")
+        if (oldCompleted.exists() && oldCompleted.length() > 0L) {
+            return android.net.Uri.fromFile(oldCompleted).toString()
+        }
+        return null
+    }
+
     fun getDownloadDir(context: Context): File {
         val publicDownloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
         val appleTvFolder = File(publicDownloads, "Apple TV")

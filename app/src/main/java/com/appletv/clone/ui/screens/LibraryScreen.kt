@@ -12,7 +12,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -22,9 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,13 +49,13 @@ import com.appletv.clone.ui.components.applePressScale
 private val LBg = Color(0xFF000000)
 private val LAccent = Color(0xFF0A84FF)
 private val LAccentLight = Color(0xFF64B5FF)
-private val LAccentDim = Color(0xFF001D3A)
 private val LSurface = Color(0xFF1C1C1E)
-private val LSurfaceHigh = Color(0xFF2C2C2E)
+private val LCard = Color(0xFF151517)
+private val LDivider = Color(0xFF2C2C2E)
 private val LOutline = Color(0x29FFFFFF)
 private val LFill = Color(0x24FFFFFF)
 private val LTextSecondary = Color(0xFFB4B4BA)
-private val LWarning = Color(0xFFFFD60A)
+private val LWarning = Color(0xFFD96B27)
 private val LDanger = Color(0xFFFF8A82)
 private val LDangerFill = Color(0x2EFF453A)
 
@@ -65,8 +72,8 @@ private fun fmtLeft(task: DownloadTaskState): String {
     if (task.speedBytesPerSec <= 0L || task.totalBytes <= 0L) return ""
     val seconds = (task.totalBytes - task.downloadedBytes) / task.speedBytesPerSec
     return when {
-        seconds < 60 -> "< 1m left"
-        seconds < 3600 -> "${(seconds + 30) / 60}m left"
+        seconds < 60 -> "< 1 min left"
+        seconds < 3600 -> "about ${(seconds + 30) / 60} min left"
         else -> "${seconds / 3600}h ${(seconds % 3600) / 60}m left"
     }
 }
@@ -100,7 +107,7 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
             .background(LBg)
             .statusBarsPadding(),
     ) {
-        Column(Modifier.padding(horizontal = 18.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
             Text(
                 "Library",
                 color = Color.White,
@@ -181,8 +188,8 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                 )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 110.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item(key = "summary") { LSummary(downloads, active.size, completed.size) }
                     if (active.isNotEmpty()) {
@@ -208,7 +215,7 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                                 onToggle = { ParallelDownloader.startOrToggle(context, task.itemId, task.title, task.url) },
                                 onRemove = { pendingCancelTask = task },
                                 onPlay = {
-                                    val localUri = task.localPath?.let { "file://$it" }
+                                    val localUri = ParallelDownloader.localFileUri(context, task.itemId)
                                     val offlineMedia = (media ?: MediaItem(
                                         id = task.itemId,
                                         title = task.title,
@@ -267,7 +274,7 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "Cancel Download?",
+                            text = if (taskToCancel.status == DownloadStatus.COMPLETED) "Delete Download?" else "Cancel Download?",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -275,7 +282,11 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Are you sure you want to cancel downloading \"${taskToCancel.title}\"? Downloaded progress will be removed.",
+                            text = if (taskToCancel.status == DownloadStatus.COMPLETED) {
+                                "\"${taskToCancel.title}\" will be removed from this device."
+                            } else {
+                                "Cancel downloading \"${taskToCancel.title}\"? Downloaded progress will be removed."
+                            },
                             color = Color.White.copy(alpha = 0.65f),
                             fontSize = 13.5.sp,
                             textAlign = TextAlign.Center,
@@ -309,7 +320,10 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (taskToCancel.status == DownloadStatus.COMPLETED) "Delete" else "Cancel",
+                                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
                     }
@@ -340,28 +354,20 @@ private fun LSegment(label: String, selected: Boolean, modifier: Modifier, onCli
 
 @Composable
 private fun LSummary(all: List<DownloadTaskState>, active: Int, completed: Int) {
-    val shape = RoundedCornerShape(24.dp)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(LSurface)
-            .border(1.dp, LFill, shape)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(LAccentDim), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.ArrowDownward, contentDescription = null, tint = LAccentLight, modifier = Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(fmtSize(all.sumOf { it.downloadedBytes }), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("$active active · $completed completed", fontSize = 13.sp, color = LTextSecondary)
-        }
+        Text(
+            "${fmtSize(all.sumOf { it.downloadedBytes })} · $active active · $completed completed",
+            modifier = Modifier.weight(1f),
+            fontSize = 13.sp,
+            color = LTextSecondary,
+        )
         Text(
             if (all.size == 1) "1 item" else "${all.size} items",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
             color = LAccentLight,
         )
     }
@@ -371,10 +377,10 @@ private fun LSummary(all: List<DownloadTaskState>, active: Int, completed: Int) 
 private fun LSectionTitle(text: String) {
     Text(
         text,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-        fontSize = 17.sp,
-        fontWeight = FontWeight.Bold,
-        color = LAccentLight,
+        modifier = Modifier.padding(start = 2.dp, top = 10.dp),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = LTextSecondary,
     )
 }
 
@@ -386,9 +392,12 @@ private fun LDownloadCard(
     onRemove: () -> Unit,
     onPlay: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(16.dp)
+    // Compare the "chatId/messageId" part only: the host differs between local engine and server.
     val matchedVariant = remember(media, task.url) {
-        media?.variants?.firstOrNull { it.streamUrl == task.url }
+        val key = task.url.substringAfter("/stream/")
+        media?.let { m -> m.variants + m.episodes.flatMap { it.variants } }
+            ?.firstOrNull { it.streamUrl.substringAfter("/stream/") == key }
     }
     val cleanTitle = media?.title ?: task.title.substringBefore(" (")
     val meta = listOfNotNull(
@@ -407,15 +416,16 @@ private fun LDownloadCard(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(LSurfaceHigh)
-            .border(1.dp, LOutline, shape)
-            .padding(14.dp),
+            .background(LCard)
+            .border(1.dp, LDivider, shape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 modifier = Modifier
-                    .size(width = 82.dp, height = 115.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(width = 56.dp, height = 80.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(appleSkeletonBrush()),
             ) {
                 if (!media?.posterUrl.isNullOrBlank()) {
@@ -427,138 +437,106 @@ private fun LDownloadCard(
                     )
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(cleanTitle, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(meta, fontSize = 13.sp, color = LTextSecondary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(cleanTitle, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(meta, fontSize = 12.sp, color = LTextSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LTag(qualityTag, LFill)
-                    if (codecTag.isNotBlank()) LTag(codecTag, LFill)
+                    LTag(qualityTag, LDivider)
+                    if (codecTag.isNotBlank()) LTag(codecTag, LDivider)
                 }
             }
-        }
-
-        if (fileName.isNotBlank()) {
-            Text(
-                fileName,
-                modifier = Modifier
-                    .padding(top = 12.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(LSurface)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = Color(0xFFD1D1D6),
+            val remove = if (task.status == DownloadStatus.COMPLETED) "Delete download" else "Cancel download"
+            val (icon, label) = when (task.status) {
+                DownloadStatus.COMPLETED -> Icons.Filled.PlayArrow to "Play offline"
+                DownloadStatus.PAUSED -> Icons.Filled.PlayArrow to "Resume download"
+                DownloadStatus.FAILED -> Icons.Filled.Refresh to "Retry download"
+                else -> Icons.Filled.Pause to "Pause download"
+            }
+            LIconButton(
+                icon, label,
+                background = if (task.status == DownloadStatus.COMPLETED) LAccent else LDivider,
+                content = Color.White,
+                onClick = if (task.status == DownloadStatus.COMPLETED) onPlay else onToggle,
+            )
+            LIconButton(
+                if (task.status == DownloadStatus.COMPLETED) Icons.Filled.Delete else Icons.Filled.Close,
+                remove, LDangerFill, LDanger, onRemove,
             )
         }
 
-        Spacer(Modifier.height(14.dp))
-
-        if (task.status == DownloadStatus.COMPLETED) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LPillButton("Play offline", LAccent, Color.White, Modifier.weight(1f), onPlay)
-                LPillButton("Delete", LDangerFill, LDanger, Modifier.weight(1f), onRemove)
-            }
-        } else {
-            LProgressSection(task)
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val label = when (task.status) {
-                    DownloadStatus.PAUSED -> "Resume"
-                    DownloadStatus.FAILED -> "Retry"
-                    else -> "Pause"
-                }
-                LPillButton(label, LFill, Color.White, Modifier.weight(1f), onToggle)
-                LPillButton("Cancel", LDangerFill, LDanger, Modifier.weight(1f), onRemove)
-            }
+        if (fileName.isNotBlank()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(LDivider))
+            // No maxLines: the complete Telegram file name must always be visible.
+            Text(fileName, fontSize = 11.5.sp, lineHeight = 17.sp, color = Color(0xFFC7C7CC))
         }
+
+        if (task.status != DownloadStatus.COMPLETED) LProgressSection(task)
     }
 }
 
 @Composable
 private fun LProgressSection(task: DownloadTaskState) {
     val progress by animateFloatAsState(task.progress.coerceIn(0f, 1f), label = "l_progress")
-    val percent = task.percent
-    val status = when (task.status) {
-        DownloadStatus.DOWNLOADING -> "Downloading"
+    val detail = when (task.status) {
+        DownloadStatus.DOWNLOADING ->
+            if (task.speedBytesPerSec > 0L) {
+                listOf(fmtSpd(task.speedBytesPerSec), fmtLeft(task)).filter { it.isNotBlank() }.joinToString(" · ")
+            } else "Downloading"
         DownloadStatus.PAUSED -> "Paused"
         DownloadStatus.FAILED -> "Download failed"
-        DownloadStatus.COMPLETED -> "Completed"
         else -> "Waiting…"
     }
-    val statusColor = when (task.status) {
+    val detailColor = when (task.status) {
         DownloadStatus.PAUSED -> LWarning
         DownloadStatus.FAILED -> LDanger
-        else -> LAccentLight
+        else -> LTextSecondary
     }
-    val detail = if (task.status == DownloadStatus.DOWNLOADING && task.speedBytesPerSec > 0L) {
-        listOf(fmtSpd(task.speedBytesPerSec), fmtLeft(task)).filter { it.isNotBlank() }.joinToString(" · ")
-    } else ""
 
-    Column(Modifier.padding(horizontal = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text("$percent%", modifier = Modifier.weight(1f), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "${fmtSize(task.downloadedBytes)} of ${fmtSize(task.totalBytes)}",
-                fontSize = 13.sp,
-                color = LTextSecondary,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(4.dp)
                 .clip(CircleShape)
-                .background(LFill),
+                .background(LFill)
+                .semantics { contentDescription = "${task.percent} percent downloaded" },
         ) {
             Box(
                 Modifier
                     .fillMaxWidth(progress)
                     .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(if (task.status == DownloadStatus.PAUSED) Color(0xFF8E8E93) else LAccent)
+                    .background(if (task.status == DownloadStatus.PAUSED) Color(0xFFD96B27) else LAccent),
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                status,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = statusColor,
-                maxLines = 1,
-                softWrap = false,
+                "${task.percent}% · ${fmtSize(task.downloadedBytes)} of ${fmtSize(task.totalBytes)}",
+                fontSize = 12.sp,
+                color = Color.White,
             )
-            Spacer(Modifier.width(8.dp))
             Text(
                 detail,
-                fontSize = 12.5.sp,
-                color = LTextSecondary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.End,
+                fontSize = 12.sp,
+                color = detailColor,
             )
         }
     }
 }
 
 @Composable
-private fun LPillButton(label: String, background: Color, content: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun LIconButton(icon: ImageVector, label: String, background: Color, content: Color, onClick: () -> Unit) {
     Box(
-        modifier
-            .height(48.dp)
+        Modifier
+            .size(44.dp)
             .applePressScale()
             .clip(CircleShape)
             .background(background)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = content, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, contentDescription = label, tint = content, modifier = Modifier.size(20.dp))
     }
 }
 
