@@ -986,7 +986,7 @@ internal fun PlayerOverlay(
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
                         )
                         val subOptions: List<Pair<String, androidx.media3.common.TrackSelectionOverride?>> =
-                            listOf("Off" to null) + (if (textTracks.isNotEmpty()) textTracks else listOf("English" to null, "English CC" to null))
+                            listOf("Off" to null) + textTracks
                         subOptions.forEach { (track, ov) ->
                             Row(
                                 modifier = Modifier
