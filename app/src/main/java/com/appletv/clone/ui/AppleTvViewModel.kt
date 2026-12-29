@@ -190,7 +190,11 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                     val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     val obj = if (body.isNotBlank()) org.json.JSONObject(body) else org.json.JSONObject()
                     if (code in 200..299 && obj.optBoolean("ok", false)) {
-                        Triple(true, obj.optString("token"), obj.optString("display_name", name.trim()))
+                        if (code == 202 || obj.optBoolean("pending", false)) {
+                            Triple(true, "PENDING", obj.optString("message", "Request sent! Waiting for admin approval."))
+                        } else {
+                            Triple(true, obj.optString("token"), obj.optString("display_name", name.trim()))
+                        }
                     } else {
                         Triple(false, null, obj.optString("error", "Registration failed"))
                     }
@@ -199,6 +203,10 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                 } finally {
                     conn?.disconnect()
                 }
+            }
+            if (res.first && res.second == "PENDING") {
+                onResult(true, res.third)
+                return@launch
             }
             if (res.first && !res.second.isNullOrBlank()) {
                 val cleanName = res.third.ifBlank { name.trim() }
