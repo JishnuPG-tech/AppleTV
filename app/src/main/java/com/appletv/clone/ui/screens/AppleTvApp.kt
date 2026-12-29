@@ -561,7 +561,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                     onRegister = { name, email, password, photoUri, onDone ->
                                         viewModel.register(name, email, password, photoUri) { ok, err ->
                                             onDone(ok, err)
-                                            if (ok) {
+                                            if (ok && viewModel.uiState.value.authToken.isNotBlank()) {
                                                 showRegisterSheet = false
                                                 onboardingStep = 7
                                             }
