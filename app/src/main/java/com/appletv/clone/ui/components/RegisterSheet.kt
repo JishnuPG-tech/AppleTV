@@ -54,6 +54,7 @@ fun RegisterSheet(
     var showPassword by remember { mutableStateOf(false) }
     var photoUri by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var pendingMessage by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -81,6 +82,58 @@ fun RegisterSheet(
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.BottomCenter,
         ) {
+            if (pendingMessage != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 28.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Schedule,
+                        contentDescription = "Pending approval",
+                        tint = Color(0xFF0A84FF),
+                        modifier = Modifier.size(64.dp),
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = "Registration Pending",
+                        color = Color.White,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = pendingMessage ?: "Waiting for admin approval. You can sign in once the admin approves your account.",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 22.sp,
+                    )
+                    Spacer(Modifier.height(32.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF0A84FF))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Back to Sign In",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -241,9 +294,8 @@ fun RegisterSheet(
                                     onRegister(cleanName, cleanEmail, password, photoUri) { ok, err ->
                                         loading = false
                                         if (ok) {
-                                            val msg = err?.takeIf { it.isNotBlank() } ?: "Registration submitted. Waiting for admin approval."
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                            errorMsg = msg
+                                            val msg = err?.takeIf { it.isNotBlank() } ?: "Waiting for admin approval. You can sign in once the admin approves your account."
+                                            pendingMessage = msg
                                         } else {
                                             errorMsg = err ?: "Registration failed"
                                         }
@@ -260,6 +312,7 @@ fun RegisterSheet(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+            }
             }
         }
     }
