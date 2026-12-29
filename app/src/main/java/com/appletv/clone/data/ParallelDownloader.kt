@@ -119,6 +119,7 @@ object ParallelDownloader {
                 }
                 DownloadStatus.IDLE -> return
             }
+            if (!ApiConfig(context).notifDownloads) return
             nm.notify(id, builder.build())
         }
     }
@@ -142,6 +143,9 @@ object ParallelDownloader {
         val last = lastTapMs[itemId] ?: 0L
         if (now - last < 650L) return null
         lastTapMs[itemId] = now
+        if (SettingsStore.blockedByWifiOnly(context)) {
+            return "Waiting for Wi-Fi (Wi-Fi only is enabled)"
+        }
 
         val current = _downloads.value[itemId]
         return when (current?.status) {
