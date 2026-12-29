@@ -245,6 +245,10 @@ class CatalogRepository(
                 connectTimeout = 15_000
                 readTimeout = 20_000
                 requestMethod = "GET"
+                val bearer = config.authToken.ifBlank { config.apiKey }
+                if (bearer.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $bearer")
+                }
             }
             val code = conn.responseCode
             if (code !in 200..299) return@withContext emptyList()
