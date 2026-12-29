@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -19,7 +20,19 @@ data class SyncResult(
  * Server-driven catalog repository replacing Apple's JetEngine32/storeapi layer.
  * Connects to GET /tg-stream/catalog (IMDb-first -> TMDB fallback metadata + stream URLs).
  */
-class CatalogRepository(private val config: ApiConfig) {
+class CatalogRepository(
+    private val config: ApiConfig,
+    private val cacheFile: File? = null,
+) {
+
+    fun loadCachedCatalog(): List<MediaItem> {
+        val file = cacheFile ?: return emptyList()
+        if (!file.exists()) return emptyList()
+        return runCatching {
+            val raw = file.readText(Charsets.UTF_8)
+            if (raw.isBlank()) emptyList() else parseCatalogJson(raw)
+        }.getOrDefault(emptyList())
+    }
 
     suspend fun checkHealth(): Boolean = withContext(Dispatchers.IO) {
         runCatching {
@@ -75,6 +88,9 @@ class CatalogRepository(private val config: ApiConfig) {
                     isLive = false,
                 )
             } else {
+                cacheFile?.let { file ->
+                    runCatching { file.writeText(body, Charsets.UTF_8) }
+                }
                 SyncResult(
                     items = parsed,
                     statusMessage = "Synced ${parsed.size} titles from server",

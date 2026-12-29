@@ -54,7 +54,10 @@ data class AppleTvUiState(
 
 class AppleTvViewModel(application: Application) : AndroidViewModel(application) {
     private val apiConfig = ApiConfig(application)
-    private val repository = CatalogRepository(apiConfig)
+    private val repository = CatalogRepository(
+        apiConfig,
+        java.io.File(application.filesDir, "catalog_cache.json"),
+    )
 
     private val _uiState = MutableStateFlow(
         AppleTvUiState(
@@ -72,6 +75,22 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<AppleTvUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val cached = repository.loadCachedCatalog()
+            if (cached.isNotEmpty()) {
+                _uiState.update { state ->
+                    if (state.catalog.isEmpty()) {
+                        state.copy(
+                            catalog = cached,
+                            isInitialLoading = false,
+                            syncStatus = "Loaded ${cached.size} cached titles (offline)",
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             refreshUpcoming()
         }
@@ -241,9 +260,10 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                 }.getOrElse { Triple(false, "", "Network error. Please try again.") }
             }
             if (result.first && result.second.isNotBlank()) {
-                apiConfig.userEmail = email.trim()
+                val cleanEmail = email.trim()
+                apiConfig.userEmail = cleanEmail
                 apiConfig.authToken = result.second
-                apiConfig.profileName = result.third.ifBlank { normEmail.substringBefore("@").ifBlank { "Account" } }
+                apiConfig.profileName = result.third.ifBlank { cleanEmail.substringBefore("@").ifBlank { "Account" } }
                 _uiState.update {
                     it.copy(
                         authLoading = false,
