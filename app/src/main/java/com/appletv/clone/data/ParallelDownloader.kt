@@ -271,7 +271,7 @@ object ParallelDownloader {
                     ?: 0L
                 probe.disconnect()
 
-                val startOffset = if (metaFile.exists() && partFile.exists() && totalSize > 0L) {
+                var startOffset = if (metaFile.exists() && partFile.exists() && totalSize > 0L) {
                     metaFile.readText().trim().toLongOrNull()?.coerceIn(0L, totalSize) ?: 0L
                 } else 0L
 
@@ -294,6 +294,10 @@ object ParallelDownloader {
                         val cr = conn.getHeaderField("Content-Range").orEmpty()
                         if (conn.responseCode != HttpURLConnection.HTTP_PARTIAL || !cr.startsWith("bytes $startOffset-")) {
                             startOffset = 0L
+                            raf.seek(0L)
+                            doneBytes.set(0L)
+                            lastSpeedBytes = 0L
+                            metaFile.writeText("0")
                         }
                     }
 
