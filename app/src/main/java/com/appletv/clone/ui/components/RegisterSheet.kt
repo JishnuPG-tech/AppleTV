@@ -241,8 +241,9 @@ fun RegisterSheet(
                                     onRegister(cleanName, cleanEmail, password, photoUri) { ok, err ->
                                         loading = false
                                         if (ok) {
-                                            Toast.makeText(context, "Registration successful!", Toast.LENGTH_SHORT).show()
-                                            onDismiss()
+                                            val msg = err?.takeIf { it.isNotBlank() } ?: "Registration submitted. Waiting for admin approval."
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            errorMsg = msg
                                         } else {
                                             errorMsg = err ?: "Registration failed"
                                         }
