@@ -91,6 +91,9 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        if (apiConfig.authToken.isNotBlank()) {
+            fetchProgressFromServer()
+        }
         viewModelScope.launch {
             refreshUpcoming()
         }
@@ -362,6 +365,36 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                     isServerLive = result.isLive,
                     syncStatus = result.statusMessage,
                 )
+            }
+        }
+    }
+
+    fun fetchProgressFromServer() {
+        if (apiConfig.authToken.isBlank()) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val url = java.net.URL("${apiConfig.baseUrl}/tg-stream/progress")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 8000
+                    setRequestProperty("Authorization", "Bearer ${apiConfig.authToken}")
+                }
+                if (conn.responseCode in 200..299) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val arr = org.json.JSONObject(body).optJSONArray("items") ?: org.json.JSONArray()
+                    val ctx = getApplication<Application>()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val itemId = o.optString("item_id")
+                        val posMs = o.optLong("position_ms", 0L)
+                        val durMs = o.optLong("duration_ms", 0L)
+                        if (itemId.isNotBlank() && durMs > 0L) {
+                            com.appletv.clone.data.WatchProgressStore.save(ctx, itemId, posMs, durMs)
+                        }
+                    }
+                }
+                conn.disconnect()
             }
         }
     }
