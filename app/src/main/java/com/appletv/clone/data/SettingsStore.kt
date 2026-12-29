@@ -19,6 +19,12 @@ object SettingsStore {
     fun location(c: Context) = prefs(c).getString("location", "downloads").orEmpty()
     fun setLocation(c: Context, v: String) = prefs(c).edit().putString("location", v).apply()
 
+    fun customFolderUri(c: Context) = prefs(c).getString("custom_folder_uri", "").orEmpty()
+    fun setCustomFolderUri(c: Context, v: String) = prefs(c).edit().putString("custom_folder_uri", v).apply()
+
+    fun customFolderLabel(c: Context) = prefs(c).getString("custom_folder_label", "").orEmpty()
+    fun setCustomFolderLabel(c: Context, v: String) = prefs(c).edit().putString("custom_folder_label", v).apply()
+
     /** True when the Wi-Fi only setting forbids downloading right now. */
     fun blockedByWifiOnly(c: Context): Boolean =
         wifiOnly(c) && c.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true

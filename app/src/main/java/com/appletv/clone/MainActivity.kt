@@ -11,7 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.appletv.clone.ui.AppleTvViewModel
 import com.appletv.clone.ui.screens.AppleTvApp
 import com.appletv.clone.ui.theme.AppleTVTheme
@@ -25,6 +27,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.appletv.clone.data.WatchProgressStore.load(this)
+        com.appletv.clone.data.ParallelDownloader.resumeInterrupted(this)
+        lifecycleScope.launch {
+            com.appletv.clone.data.WatchProgressStore.syncFromServer(
+                applicationContext,
+                com.appletv.clone.data.ApiConfig(applicationContext),
+            )
+        }
         runCatching {
             val imageLoader = coil.ImageLoader.Builder(this)
                 .memoryCache {

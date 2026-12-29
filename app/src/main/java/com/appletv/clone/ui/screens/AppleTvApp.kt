@@ -217,19 +217,32 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color.Black)
-                        .statusBarsPadding()
-                        .navigationBarsPadding(),
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) {}
+                        .padding(top = 0.dp),
                 ) {
-                    SettingsScreen(
-                        name = state.profileName, email = state.userEmail, photo = state.profilePhotoUri,
-                        onName = viewModel::updateProfileName, onPhoto = viewModel::updateProfilePhoto,
-                        onClose = viewModel::closeProfile,
-                        onSignOut = { viewModel.signOut(); onboardingStep = 0 },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
+                    ) {
+                        SettingsScreen(
+                            name = state.profileName,
+                            email = state.userEmail,
+                            photo = state.profilePhotoUri,
+                            onName = viewModel::updateProfileName,
+                            onPhoto = viewModel::updateProfilePhoto,
+                            onClose = viewModel::closeProfile,
+                            onSignOut = { viewModel.signOut(); onboardingStep = 0 },
+                        )
+                    }
                 }
             }
 
@@ -265,7 +278,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
             }
 
             // Full-screen opaque touch blocker: Home is completely hidden & unreachable until onboarding finishes
-            if (onboardingStep in 0..6) {
+            if (onboardingStep != 7) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -444,7 +457,15 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
 
             // Solid backdrop behind all sign-in/onboarding steps so HomeScreen never flashes through during crossfades
             if (onboardingStep in setOf(1, 2, 3, 4, 5, 6, 8)) {
-                Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1C1C1E)))
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF1C1C1E))
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) {},
+                )
             }
 
             // Step 1: Apple Account — Email or Phone Number (matches reference Image 1)

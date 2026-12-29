@@ -47,6 +47,69 @@ object UpcomingReminderStore {
         return next
     }
 
+    /** Best-effort cloud sync for watchlist & reminder IDs (falls back silently if offline). */
+    suspend fun syncPreferencesFromServer(context: Context, config: ApiConfig) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val token = config.authToken.ifBlank { config.apiKey }
+            if (token.isBlank()) return@withContext
+            runCatching {
+                val conn = (java.net.URL("${config.baseUrl}/tg-stream/preferences").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6_000
+                    readTimeout = 8_000
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                if (conn.responseCode !in 200..299) {
+                    conn.disconnect()
+                    return@withContext
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val obj = org.json.JSONObject(body)
+                obj.optJSONArray("watchlist_ids")?.let { arr ->
+                    val merged = config.watchlistIds.toMutableSet()
+                    for (i in 0 until arr.length()) {
+                        val id = arr.optString(i).trim()
+                        if (id.isNotEmpty()) merged.add(id)
+                    }
+                    config.watchlistIds = merged
+                }
+                obj.optJSONArray("reminder_ids")?.let { arr ->
+                    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    val merged = loadAll(context).toMutableSet()
+                    for (i in 0 until arr.length()) {
+                        val id = arr.optString(i).trim()
+                        if (id.isNotEmpty()) merged.add(id)
+                    }
+                    prefs.edit().putStringSet(KEY_IDS, merged).apply()
+                }
+            }
+        }
+
+    /** Pushes watchlist & reminder IDs to the backend (best-effort, non-blocking). */
+    suspend fun pushPreferencesToServer(context: Context, config: ApiConfig) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val token = config.authToken.ifBlank { config.apiKey }
+            if (token.isBlank()) return@withContext
+            runCatching {
+                val payload = org.json.JSONObject().apply {
+                    put("watchlist_ids", org.json.JSONArray(config.watchlistIds.toList()))
+                    put("reminder_ids", org.json.JSONArray(loadAll(context).toList()))
+                }.toString()
+                val conn = (java.net.URL("${config.baseUrl}/tg-stream/preferences").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 6_000
+                    readTimeout = 8_000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                conn.responseCode
+                conn.disconnect()
+            }
+        }
+
     fun rescheduleAll(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         for (id in loadAll(context)) {
@@ -95,6 +158,7 @@ object UpcomingReminderStore {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (!ApiConfig(context).notifReminders) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

@@ -70,6 +70,7 @@ object ParallelDownloader {
     }
 
     private fun notifyProgress(context: Context, state: DownloadTaskState) {
+        if (!ApiConfig(context).notifDownloads) return
         runCatching {
             ensureChannel(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -87,12 +88,34 @@ object ParallelDownloader {
                     val mbps = String.format("%.1f MB/s", state.speedBytesPerSec / (1024f * 1024f))
                     val eta = if (state.etaSeconds > 0L) " · ${formatEta(state.etaSeconds)} left" else ""
                     val line = "${state.percent}% · $sizePart · $mbps$eta"
+                    val pauseIntent = android.content.Intent(context, DownloadActionReceiver::class.java).apply {
+                        action = DownloadActionReceiver.ACTION_PAUSE
+                        putExtra(DownloadActionReceiver.EXTRA_ITEM_ID, state.itemId)
+                    }
+                    val pausePi = android.app.PendingIntent.getBroadcast(
+                        context,
+                        (state.itemId + "_pause").hashCode(),
+                        pauseIntent,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    val cancelIntent = android.content.Intent(context, DownloadActionReceiver::class.java).apply {
+                        action = DownloadActionReceiver.ACTION_CANCEL
+                        putExtra(DownloadActionReceiver.EXTRA_ITEM_ID, state.itemId)
+                    }
+                    val cancelPi = android.app.PendingIntent.getBroadcast(
+                        context,
+                        (state.itemId + "_cancel").hashCode(),
+                        cancelIntent,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+                    )
                     builder.setContentTitle("${state.title} (${state.percent}%)")
                         .setContentText(line)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(line))
                         .setSubText(sizePart)
                         .setProgress(100, state.percent, state.totalBytes <= 0L)
                         .setOngoing(true)
+                        .addAction(android.R.drawable.ic_media_pause, "Pause", pausePi)
+                        .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPi)
                 }
                 DownloadStatus.PAUSED -> {
                     val doneMb = String.format("%.1f MB", state.downloadedBytes / (1024f * 1024f))
@@ -222,10 +245,16 @@ object ParallelDownloader {
             }
             DownloadStatus.COMPLETED -> "Already downloaded · $title"
             DownloadStatus.PAUSED, DownloadStatus.FAILED -> {
+                if (SettingsStore.blockedByWifiOnly(context)) {
+                    return "Wi-Fi only · Connect to Wi-Fi to resume"
+                }
                 start(context.applicationContext, itemId, title, url)
                 "Resumed · $title"
             }
             else -> {
+                if (SettingsStore.blockedByWifiOnly(context)) {
+                    return "Wi-Fi only · Connect to Wi-Fi to download"
+                }
                 start(context.applicationContext, itemId, title, url)
                 "Download started · $title"
             }
@@ -311,6 +340,38 @@ object ParallelDownloader {
         return File(context.filesDir, "Apple TV").apply { mkdirs() }
     }
 
+    /**
+     * Opens a writable OutputStream inside the user's selected SAF folder via ContentResolver
+     * when raw File writes are restricted by Android 13-15 scoped storage.
+     */
+    fun openSafOutputStream(context: Context, displayName: String, mimeType: String = "video/x-matroska"): java.io.OutputStream? {
+        val treeUriStr = SettingsStore.customFolderUri(context)
+        if (treeUriStr.isBlank()) return null
+        return runCatching {
+            val treeUri = android.net.Uri.parse(treeUriStr)
+            val treeDocId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+            val parentDocUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+            val createdUri = android.provider.DocumentsContract.createDocument(
+                context.contentResolver,
+                parentDocUri,
+                mimeType,
+                displayName,
+            ) ?: return null
+            context.contentResolver.openOutputStream(createdUri, "rw")
+        }.getOrNull()
+    }
+
+    /** Re-queues any downloads that were left in DOWNLOADING state before a process kill. */
+    fun resumeInterrupted(context: Context) {
+        val app = context.applicationContext
+        val toResume = _downloads.value.values.filter {
+            it.status == DownloadStatus.DOWNLOADING && !activeJobs.containsKey(it.itemId) && it.url.isNotBlank()
+        }
+        toResume.forEach { task ->
+            start(app, task.itemId, task.title, task.url)
+        }
+    }
+
     /** Keeps earlier downloads reachable after the location setting changes. */
     private fun dirOf(context: Context, name: String): File =
         locations(context).map { it.third }.firstOrNull { File(it, "$name.mkv").exists() || File(it, "$name.part").exists() }
@@ -384,6 +445,13 @@ object ParallelDownloader {
                     ?: 0L
                 probe.disconnect()
 
+                // Pre-check available storage before writing
+                if (totalSize > 0L && dir.usableSpace in 1 until totalSize) {
+                    val neededMb = totalSize / (1024L * 1024L)
+                    val freeMb = dir.usableSpace / (1024L * 1024L)
+                    throw java.io.IOException("Not enough storage ($freeMb MB free, need $neededMb MB)")
+                }
+
                 var startOffset = if (metaFile.exists() && partFile.exists() && totalSize > 0L) {
                     metaFile.readText().trim().toLongOrNull()?.coerceIn(0L, totalSize) ?: 0L
                 } else 0L
@@ -398,55 +466,70 @@ object ParallelDownloader {
                     }
                     raf.seek(startOffset)
 
-                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                        if (startOffset > 0L) setRequestProperty("Range", "bytes=$startOffset-")
-                        connectTimeout = 15_000
-                        readTimeout = 30_000
-                    }
-                    if (startOffset > 0L) {
-                        val cr = conn.getHeaderField("Content-Range").orEmpty()
-                        if (conn.responseCode != HttpURLConnection.HTTP_PARTIAL || !cr.startsWith("bytes $startOffset-")) {
-                            startOffset = 0L
-                            raf.seek(0L)
-                            doneBytes.set(0L)
-                            lastSpeedBytes = 0L
-                            metaFile.writeText("0")
-                        }
-                    }
-
-                    conn.inputStream.use { input ->
-                        val buffer = ByteArray(CHUNK_SIZE.toInt())
-                        while (!paused.get() && isActive) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            raf.write(buffer, 0, read)
-                            val cur = doneBytes.addAndGet(read.toLong())
-                            metaFile.writeText(cur.toString())
-
-                            val now = System.currentTimeMillis()
-                            if (now - lastSpeedTs >= 350L) {
-                                val dt = (now - lastSpeedTs).coerceAtLeast(1L) / 1000.0
-                                val speed = ((cur - lastSpeedBytes) / dt).toLong().coerceAtLeast(0L)
-                                val eta = if (speed > 0L && totalSize > cur) (totalSize - cur) / speed else 0L
-                                lastSpeedTs = now
-                                lastSpeedBytes = cur
-
-                                val st = DownloadTaskState(
-                                    itemId = itemId,
-                                    title = title,
-                                    url = url,
-                                    status = DownloadStatus.DOWNLOADING,
-                                    downloadedBytes = cur,
-                                    totalBytes = totalSize,
-                                    speedBytesPerSec = speed,
-                                    etaSeconds = eta,
-                                )
-                                updateState(st)
-                                notifyProgress(context, st)
+                    var attempt = 0
+                    val maxAttempts = 4
+                    while (!paused.get() && isActive) {
+                        try {
+                            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                                if (startOffset > 0L) setRequestProperty("Range", "bytes=$startOffset-")
+                                connectTimeout = 15_000
+                                readTimeout = 30_000
                             }
+                            if (startOffset > 0L) {
+                                val cr = conn.getHeaderField("Content-Range").orEmpty()
+                                if (conn.responseCode != HttpURLConnection.HTTP_PARTIAL || !cr.startsWith("bytes $startOffset-")) {
+                                    startOffset = 0L
+                                    raf.seek(0L)
+                                    doneBytes.set(0L)
+                                    lastSpeedBytes = 0L
+                                    metaFile.writeText("0")
+                                }
+                            }
+
+                            conn.inputStream.use { input ->
+                                val buffer = ByteArray(CHUNK_SIZE.toInt())
+                                while (!paused.get() && isActive) {
+                                    val read = input.read(buffer)
+                                    if (read <= 0) break
+                                    raf.write(buffer, 0, read)
+                                    val cur = doneBytes.addAndGet(read.toLong())
+                                    startOffset = cur
+                                    metaFile.writeText(cur.toString())
+
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSpeedTs >= 350L) {
+                                        val dt = (now - lastSpeedTs).coerceAtLeast(1L) / 1000.0
+                                        val speed = ((cur - lastSpeedBytes) / dt).toLong().coerceAtLeast(0L)
+                                        val eta = if (speed > 0L && totalSize > cur) (totalSize - cur) / speed else 0L
+                                        lastSpeedTs = now
+                                        lastSpeedBytes = cur
+
+                                        val st = DownloadTaskState(
+                                            itemId = itemId,
+                                            title = title,
+                                            url = url,
+                                            status = DownloadStatus.DOWNLOADING,
+                                            downloadedBytes = cur,
+                                            totalBytes = totalSize,
+                                            speedBytesPerSec = speed,
+                                            etaSeconds = eta,
+                                        )
+                                        updateState(st)
+                                        notifyProgress(context, st)
+                                    }
+                                }
+                            }
+                            conn.disconnect()
+                            break
+                        } catch (e: java.io.IOException) {
+                            attempt++
+                            if (paused.get() || !isActive || attempt >= maxAttempts) throw e
+                            val backoffMs = (2_000L shl (attempt - 1)).coerceAtMost(8_000L)
+                            android.util.Log.w("ParallelDownloader", "Transient drop on $itemId, retry $attempt in ${backoffMs}ms: ${e.message}")
+                            delay(backoffMs)
+                            raf.seek(startOffset)
                         }
                     }
-                    conn.disconnect()
                 }
 
                 if (!paused.get() && totalSize > 0L && doneBytes.get() >= totalSize) {
@@ -490,5 +573,12 @@ object ParallelDownloader {
             }
         }
         activeJobs[itemId] = job
+        com.appletv.clone.playback.DownloadForegroundService.start(context, title)
+        job.invokeOnCompletion {
+            activeJobs.remove(itemId, job)
+            if (activeJobs.isEmpty()) {
+                com.appletv.clone.playback.DownloadForegroundService.stop(context)
+            }
+        }
     }
 }

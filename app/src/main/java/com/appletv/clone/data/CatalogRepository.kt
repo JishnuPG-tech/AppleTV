@@ -64,7 +64,7 @@ class CatalogRepository(
                 conn.disconnect()
                 return@withContext SyncResult(
                     items = emptyList(),
-                    statusMessage = "Session expired — please sign in again",
+                    statusMessage = "Unauthorized",
                     isLive = false,
                     isUnauthorized = true,
                 )

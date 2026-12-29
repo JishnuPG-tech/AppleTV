@@ -72,8 +72,8 @@ private fun fmtLeft(task: DownloadTaskState): String {
     if (task.speedBytesPerSec <= 0L || task.totalBytes <= 0L) return ""
     val seconds = (task.totalBytes - task.downloadedBytes) / task.speedBytesPerSec
     return when {
-        seconds < 60 -> "< 1 min left"
-        seconds < 3600 -> "about ${(seconds + 30) / 60} min left"
+        seconds < 60 -> "<1m left"
+        seconds < 3600 -> "${(seconds + 30) / 60}m left"
         else -> "${seconds / 3600}h ${(seconds % 3600) / 60}m left"
     }
 }
@@ -438,10 +438,23 @@ private fun LDownloadCard(
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(cleanTitle, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(meta, fontSize = 12.sp, color = LTextSecondary)
+                Text(
+                    cleanTitle,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    meta,
+                    fontSize = 12.5.sp,
+                    color = LTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LTag(qualityTag, LDivider)
+                    LTag(qualityTag, LAccent.copy(alpha = 0.16f))
                     if (codecTag.isNotBlank()) LTag(codecTag, LDivider)
                 }
             }
@@ -465,9 +478,16 @@ private fun LDownloadCard(
         }
 
         if (fileName.isNotBlank()) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(LDivider))
-            // No maxLines: the complete Telegram file name must always be visible.
-            Text(fileName, fontSize = 11.5.sp, lineHeight = 17.sp, color = Color(0xFFC7C7CC))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(LDivider))
+            Text(
+                fileName,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = Color(0xFFAEAEB2),
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
         if (task.status != DownloadStatus.COMPLETED) LProgressSection(task)
@@ -479,12 +499,18 @@ private fun LProgressSection(task: DownloadTaskState) {
     val progress by animateFloatAsState(task.progress.coerceIn(0f, 1f), label = "l_progress")
     val detail = when (task.status) {
         DownloadStatus.DOWNLOADING ->
-            if (task.speedBytesPerSec > 0L) {
+            if (task.totalBytes <= 0L) "Connecting"
+            else if (task.speedBytesPerSec > 0L) {
                 listOf(fmtSpd(task.speedBytesPerSec), fmtLeft(task)).filter { it.isNotBlank() }.joinToString(" · ")
             } else "Downloading"
         DownloadStatus.PAUSED -> "Paused"
-        DownloadStatus.FAILED -> "Download failed"
+        DownloadStatus.FAILED -> "Failed"
         else -> "Waiting…"
+    }
+    val progressLabel = if (task.totalBytes <= 0L && task.status == DownloadStatus.DOWNLOADING) {
+        "Starting…"
+    } else {
+        "${task.percent}% · ${fmtSize(task.downloadedBytes)} / ${fmtSize(task.totalBytes)}"
     }
     val detailColor = when (task.status) {
         DownloadStatus.PAUSED -> LWarning
@@ -496,7 +522,7 @@ private fun LProgressSection(task: DownloadTaskState) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(4.5.dp)
                 .clip(CircleShape)
                 .background(LFill)
                 .semantics { contentDescription = "${task.percent} percent downloaded" },
@@ -508,18 +534,26 @@ private fun LProgressSection(task: DownloadTaskState) {
                     .background(if (task.status == DownloadStatus.PAUSED) Color(0xFFD96B27) else LAccent),
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                "${task.percent}% · ${fmtSize(task.downloadedBytes)} of ${fmtSize(task.totalBytes)}",
+                progressLabel,
                 fontSize = 12.sp,
                 color = Color.White,
+                maxLines = 1,
+                softWrap = false,
             )
             Text(
                 detail,
-                modifier = Modifier.weight(1f),
                 textAlign = TextAlign.End,
                 fontSize = 12.sp,
                 color = detailColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
