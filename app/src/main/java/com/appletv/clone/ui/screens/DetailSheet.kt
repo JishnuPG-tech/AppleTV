@@ -683,14 +683,8 @@ internal fun DetailSheetContent(
             }
 
             // Apple TV Cast & Crew, About, Information, Languages & Accessibility sections
-            val displayCast = if (item.cast.isNotEmpty()) {
-                item.cast
-            } else {
-                listOf(
-                    com.appletv.clone.data.CastMember("Lead Cast", "Starring"),
-                    com.appletv.clone.data.CastMember("Director", "Direction"),
-                )
-            }
+            if (item.cast.isNotEmpty()) {
+            val displayCast = item.cast
             var showCastListDialog by remember(item.id) { mutableStateOf(false) }
 
             Spacer(Modifier.height(22.dp))
@@ -850,6 +844,7 @@ internal fun DetailSheetContent(
                         Text(member.role, color = Color.White.copy(0.55f), fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
                     }
                 }
+            }
             }
 
             Spacer(Modifier.height(22.dp))
