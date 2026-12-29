@@ -16,6 +16,9 @@ object SettingsStore {
     fun wifiOnly(c: Context) = prefs(c).getBoolean("wifi_only", false)
     fun setWifiOnly(c: Context, v: Boolean) = prefs(c).edit().putBoolean("wifi_only", v).apply()
 
+    fun location(c: Context) = prefs(c).getString("location", "downloads").orEmpty()
+    fun setLocation(c: Context, v: String) = prefs(c).edit().putString("location", v).apply()
+
     /** True when the Wi-Fi only setting forbids downloading right now. */
     fun blockedByWifiOnly(c: Context): Boolean =
         wifiOnly(c) && c.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true

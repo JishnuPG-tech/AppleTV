@@ -188,19 +188,26 @@ object ParallelDownloader {
         return null
     }
 
-    fun getDownloadDir(context: Context): File {
-        val publicDownloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-        val appleTvFolder = File(publicDownloads, "Apple TV")
-        if (appleTvFolder.exists() || appleTvFolder.mkdirs()) {
-            return appleTvFolder
-        }
-        val publicMovies = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES)
-        val moviesAppleTvFolder = File(publicMovies, "Apple TV")
-        if (moviesAppleTvFolder.exists() || moviesAppleTvFolder.mkdirs()) {
-            return moviesAppleTvFolder
-        }
-        return File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Apple TV").apply { mkdirs() }
+    /** Folders the File-based engine can write to: key, label, directory. */
+    fun locations(context: Context): List<Triple<String, String, File>> {
+        fun public(type: String) = File(android.os.Environment.getExternalStoragePublicDirectory(type), "Apple TV")
+        val app = context.getExternalFilesDirs(android.os.Environment.DIRECTORY_MOVIES).filterNotNull()
+        return listOf(
+            Triple("downloads", "Downloads folder", public(android.os.Environment.DIRECTORY_DOWNLOADS)),
+        ) + app.mapIndexed { i, d -> Triple("app$i", if (i == 0) "App storage (private)" else "SD card (app folder)", d) }
     }
+
+    fun getDownloadDir(context: Context): File {
+        val all = locations(context)
+        val chosen = all.firstOrNull { it.first == SettingsStore.location(context) }?.third
+        if (chosen != null && (chosen.exists() || chosen.mkdirs())) return chosen
+        return File(context.filesDir, "Apple TV").apply { mkdirs() }
+    }
+
+    /** Keeps earlier downloads reachable after the location setting changes. */
+    private fun dirOf(context: Context, name: String): File =
+        locations(context).map { it.third }.firstOrNull { File(it, "$name.mkv").exists() || File(it, "$name.part").exists() }
+            ?: getDownloadDir(context)
 
     fun cancel(context: Context, itemId: String) {
         pauseFlags[itemId]?.set(true)
