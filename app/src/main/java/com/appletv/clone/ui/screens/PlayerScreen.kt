@@ -105,6 +105,26 @@ internal fun PlayerOverlay(
         var showSubsMenu by remember(streamUrl) { mutableStateOf(false) }
         var showAudioMenu by remember(streamUrl) { mutableStateOf(false) }
         var showSpeedMenu by remember(streamUrl) { mutableStateOf(false) }
+        var showQualityMenu by remember(streamUrl) { mutableStateOf(false) }
+        var activeUrl by remember(streamUrl) { mutableStateOf(streamUrl) }
+        val availableVariants = remember(item.variants, streamUrl) {
+            item.variants
+                .distinctBy { "${it.quality.trim().lowercase()}|${it.fileSize}" }
+                .ifEmpty {
+                    listOf(
+                        com.appletv.clone.data.StreamVariant(
+                            quality = "HD",
+                            codec = "",
+                            fileSize = 0L,
+                            fileSizeLabel = "",
+                            streamUrl = streamUrl,
+                        )
+                    )
+                }
+        }
+        var selectedQuality by remember(streamUrl) {
+            mutableStateOf(availableVariants.firstOrNull { it.streamUrl == streamUrl }?.quality ?: availableVariants.first().quality)
+        }
         var selectedSub by remember(streamUrl) { mutableStateOf("Off") }
         var selectedAudio by remember(streamUrl) { mutableStateOf("Auto") }
         var selectedSpeed by remember(streamUrl) { mutableFloatStateOf(1.0f) }
@@ -207,8 +227,8 @@ internal fun PlayerOverlay(
                                     }
                                 }
                             }
-                            audioTracks = aList
-                            textTracks = tList
+                            audioTracks = aList.distinctBy { it.first.trim().lowercase() }
+                            textTracks = tList.distinctBy { it.first.trim().lowercase() }
                             // Auto-switch to LibVLC if audio is unsupported (AC3 / EAC3 / DTS / TrueHD) so every movie has sound
                             if (!useVlc && hasAudioGroup && !hasSupportedAudio) {
                                 android.util.Log.i("AppleTVPlayer", "Unsupported audio codec — switching to LibVLC for sound: $streamUrl")
@@ -378,21 +398,25 @@ internal fun PlayerOverlay(
                 }
             }
             if (useVlc) {
-                com.appletv.clone.ui.components.VlcVideoSurface(
-                    streamUrl = streamUrl,
-                    isPlaying = playerPlaying,
-                    isMuted = isMuted,
-                    playbackSpeed = selectedSpeed,
-                    seekToMs = vlcSeekToMs,
-                    onSeekConsumed = { vlcSeekToMs = null },
-                    onProgress = { pos, dur ->
-                        positionMs = pos
-                        if (dur > 0L) durationMs = dur
-                    },
-                    onStatus = { playerStatus = it },
-                    onPlayingChanged = { playerPlaying = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                key(activeUrl) {
+                    com.appletv.clone.ui.components.VlcVideoSurface(
+                        streamUrl = activeUrl,
+                        isPlaying = playerPlaying,
+                        isMuted = isMuted,
+                        playbackSpeed = selectedSpeed,
+                        selectedAudioLabel = selectedAudio,
+                        selectedSubLabel = selectedSub,
+                        seekToMs = vlcSeekToMs,
+                        onSeekConsumed = { vlcSeekToMs = null },
+                        onProgress = { pos, dur ->
+                            positionMs = pos
+                            if (dur > 0L) durationMs = dur
+                        },
+                        onStatus = { playerStatus = it },
+                        onPlayingChanged = { playerPlaying = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             } else {
                 AndroidView(
                     factory = { ctx ->
@@ -746,7 +770,29 @@ internal fun PlayerOverlay(
                                 .background(glassBg)
                                 .border(0.8.dp, glassBorder, CircleShape)
                                 .clickable {
+                                    showQualityMenu = !showQualityMenu
+                                    showSpeedMenu = false
+                                    showAudioMenu = false
+                                    showSubsMenu = false
+                                    showShareMenu = false
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Filled.HighQuality, contentDescription = "Quality", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Text(selectedQuality, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(CircleShape)
+                                .background(glassBg)
+                                .border(0.8.dp, glassBorder, CircleShape)
+                                .clickable {
                                     showSpeedMenu = !showSpeedMenu
+                                    showQualityMenu = false
                                     showAudioMenu = false
                                     showSubsMenu = false
                                     showShareMenu = false
@@ -838,7 +884,8 @@ internal fun PlayerOverlay(
                                         val builder = exoPlayer.trackSelectionParameters
                                             .buildUpon()
                                             .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO)
-                                        if (ov != null) builder.addOverride(ov)
+                                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, false)
+                                        if (ov != null) builder.setOverrideForType(ov)
                                         exoPlayer.trackSelectionParameters = builder.build()
                                         showAudioMenu = false
                                     }
@@ -917,6 +964,73 @@ internal fun PlayerOverlay(
                                     }
                                 }
                                 Text(track, color = Color.White, fontSize = 15.sp, fontWeight = if (selectedSub == track) FontWeight.SemiBold else FontWeight.Normal)
+                            }
+                        }
+                    }
+                }
+
+                // QUALITY POPOVER
+                if (showQualityMenu) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 136.dp, bottom = 140.dp)
+                            .width(176.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF1F1F22).copy(alpha = 0.95f))
+                            .border(0.8.dp, glassBorder, RoundedCornerShape(16.dp))
+                            .padding(vertical = 8.dp),
+                    ) {
+                        Text(
+                            "Quality",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                        availableVariants.forEach { variant ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedQuality = variant.quality
+                                        if (variant.streamUrl != activeUrl) {
+                                            val resumePos = positionMs
+                                            activeUrl = variant.streamUrl
+                                            if (!useVlc) {
+                                                exoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(variant.streamUrl))
+                                                exoPlayer.prepare()
+                                                if (resumePos > 0L) exoPlayer.seekTo(resumePos)
+                                                exoPlayer.playWhenReady = playerPlaying
+                                            }
+                                        }
+                                        showQualityMenu = false
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(Modifier.width(16.dp)) {
+                                    if (selectedQuality == variant.quality) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        variant.quality,
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (selectedQuality == variant.quality) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                    if (variant.fileSizeLabel.isNotBlank()) {
+                                        Text(
+                                            variant.fileSizeLabel,
+                                            color = Color.White.copy(alpha = 0.52f),
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

@@ -2,6 +2,15 @@ package com.appletv.clone.data
 
 import androidx.compose.ui.graphics.Color
 
+data class StreamVariant(
+    val quality: String,       // e.g. "4K", "1080p", "720p", "480p"
+    val codec: String = "",    // e.g. "DV · HDR · HEVC", "x265", "x264"
+    val fileSize: Long = 0L,
+    val fileSizeLabel: String = "", // e.g. "1.8 GB", "950 MB"
+    val fileName: String = "",
+    val streamUrl: String,
+)
+
 data class Episode(
     val number: Int,
     val title: String,
@@ -11,6 +20,7 @@ data class Episode(
     val overview: String? = null,
     val thumbnailUrl: String? = null,
     val airDate: String? = null,
+    val variants: List<StreamVariant> = emptyList(),
 )
 
 data class CastMember(
@@ -58,6 +68,7 @@ data class MediaItem(
     val backdropUrl: String? = null,
     val streamUrl: String? = null,
     val language: String? = null,
+    val variants: List<StreamVariant> = emptyList(),
     val runtime: String? = null,
     val cast: List<CastMember> = emptyList(),
     val providerName: String? = null,

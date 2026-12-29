@@ -98,7 +98,12 @@ internal fun DetailSheetContent(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp),
     ) {
-        Box(
+    val dlScopeCtx = LocalContext.current
+    var qualityPickerTitle by remember { mutableStateOf<String?>(null) }
+    var qualityPickerVariants by remember { mutableStateOf<List<com.appletv.clone.data.StreamVariant>>(emptyList()) }
+    var qualityPickerAction by remember { mutableStateOf<((com.appletv.clone.data.StreamVariant) -> Unit)?>(null) }
+
+    Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(340.dp)
@@ -172,7 +177,31 @@ internal fun DetailSheetContent(
                             .size(46.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(0.18f))
-                            .clickable(onClick = onDownload),
+                            .clickable {
+                                val u = item.streamUrl ?: return@clickable
+                                val list = item.variants.ifEmpty {
+                                    listOf(
+                                        com.appletv.clone.data.StreamVariant(
+                                            quality = "Original",
+                                            codec = item.language?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
+                                            fileSize = 0L,
+                                            fileSizeLabel = "",
+                                            streamUrl = u,
+                                        )
+                                    )
+                                }
+                                qualityPickerTitle = item.title
+                                qualityPickerVariants = list
+                                qualityPickerAction = { v ->
+                                    com.appletv.clone.data.ParallelDownloader.startOrToggle(
+                                        dlScopeCtx,
+                                        item.id,
+                                        "${item.title} (${v.quality})",
+                                        v.streamUrl,
+                                    )
+                                    qualityPickerTitle = null
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         when (dlState?.status) {
@@ -442,7 +471,31 @@ internal fun DetailSheetContent(
                                         com.appletv.clone.ui.components.AppleDownloadCircleButton(
                                             downloadKey = "${item.id}_s${ep.season}_e${ep.number}",
                                             size = 28.dp,
-                                            onClick = { onDownloadEpisode(ep) },
+                                            onClick = {
+                                                val epUrl = ep.streamUrl ?: item.streamUrl ?: return@AppleDownloadCircleButton
+                                                val list = ep.variants.ifEmpty {
+                                                    listOf(
+                                                        com.appletv.clone.data.StreamVariant(
+                                                            quality = "Original",
+                                                            codec = item.language?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
+                                                            fileSize = 0L,
+                                                            fileSizeLabel = "",
+                                                            streamUrl = epUrl,
+                                                        )
+                                                    )
+                                                }
+                                                qualityPickerTitle = "${item.title} · S${ep.season}E${ep.number}"
+                                                qualityPickerVariants = list
+                                                qualityPickerAction = { v ->
+                                                    com.appletv.clone.data.ParallelDownloader.startOrToggle(
+                                                        dlScopeCtx,
+                                                        "${item.id}_s${ep.season}_e${ep.number}",
+                                                        "${item.title} S${ep.season}E${ep.number} (${v.quality})",
+                                                        v.streamUrl,
+                                                    )
+                                                    qualityPickerTitle = null
+                                                }
+                                            },
                                         )
                                         Box {
                                             Icon(
@@ -1020,6 +1073,22 @@ internal fun DetailSheetContent(
                 }
             }
             Spacer(Modifier.height(28.dp))
+        }
+        val activePickerTitle = qualityPickerTitle
+        if (activePickerTitle != null && qualityPickerVariants.isNotEmpty()) {
+            com.appletv.clone.ui.components.DownloadQualitySheet(
+                title = activePickerTitle,
+                variants = qualityPickerVariants,
+                subtitle = listOfNotNull(
+                    item.genre.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
+                    item.year.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
+                    item.language?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
+                ).joinToString(" · "),
+                posterUrl = item.backdropUrl ?: item.posterUrl,
+                durationBadge = item.runtime.orEmpty(),
+                onSelect = { chosen -> qualityPickerAction?.invoke(chosen) },
+                onDismiss = { qualityPickerTitle = null },
+            )
         }
     }
 }

@@ -107,6 +107,31 @@ class CatalogRepository(private val config: ApiConfig) {
                 } else {
                     o.optString("stream_url")
                 }
+                fun parseVariants(parent: JSONObject, fbChat: Long, fbMsg: Long, fbUrl: String): List<StreamVariant> {
+                    val vArr = parent.optJSONArray("variants") ?: return emptyList()
+                    return buildList {
+                        for (vIdx in 0 until vArr.length()) {
+                            val vo = vArr.optJSONObject(vIdx) ?: continue
+                            val vChat = vo.optLong("chat_id", fbChat)
+                            val vMsg = vo.optLong("message_id", fbMsg)
+                            val vUrl = if (vChat != 0L && vMsg != 0L) {
+                                config.streamUrl(vChat, vMsg)
+                            } else {
+                                vo.optString("stream_url").ifBlank { fbUrl }
+                            }
+                            add(
+                                StreamVariant(
+                                    quality = vo.optString("quality", "HD").ifBlank { "HD" },
+                                    codec = vo.optString("codec", ""),
+                                    fileSize = vo.optLong("file_size", 0L),
+                                    fileSizeLabel = vo.optString("file_size_label", ""),
+                                    fileName = vo.optString("file_name", ""),
+                                    streamUrl = vUrl,
+                                )
+                            )
+                        }
+                    }
+                }
                 val epArr = o.optJSONArray("episodes")
                 val episodes = if (epArr != null && epArr.length() > 0) {
                     buildList {
@@ -133,6 +158,7 @@ class CatalogRepository(private val config: ApiConfig) {
                                     overview = ep.optClean("overview") ?: ep.optClean("description"),
                                     thumbnailUrl = ep.optClean("thumbnail_url") ?: ep.optClean("still_url"),
                                     airDate = ep.optClean("air_date"),
+                                    variants = parseVariants(ep, eChat, eMsg, eUrl),
                                 )
                             )
                         }
@@ -160,6 +186,7 @@ class CatalogRepository(private val config: ApiConfig) {
                         backdropUrl = o.optString("backdrop_url").ifBlank { null },
                         streamUrl = directStream.ifBlank { null },
                         language = o.optString("language").ifBlank { null },
+                        variants = parseVariants(o, chatId, msgId, directStream),
                         runtime = o.optString("runtime").ifBlank { null },
                         providerName = o.optString("provider_name").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },
                         providerLogoUrl = o.optString("provider_logo_url").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) },

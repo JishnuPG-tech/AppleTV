@@ -30,6 +30,8 @@ fun VlcVideoSurface(
     onStatus: (String) -> Unit,
     onPlayingChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    selectedAudioLabel: String = "Auto",
+    selectedSubLabel: String = "Off",
 ) {
     val context = LocalContext.current
     val libVlc = remember {
@@ -47,6 +49,21 @@ fun VlcVideoSurface(
     }
     val mediaPlayer = remember(libVlc) { MediaPlayer(libVlc) }
 
+    val applyTrackPrefs: () -> Unit = {
+        if (!selectedAudioLabel.equals("Auto", ignoreCase = true)) {
+            mediaPlayer.audioTracks?.firstOrNull { td ->
+                td.id >= 0 && td.name.contains(selectedAudioLabel, ignoreCase = true)
+            }?.let { mediaPlayer.audioTrack = it.id }
+        }
+        if (selectedSubLabel.equals("Off", ignoreCase = true)) {
+            mediaPlayer.spuTrack = -1
+        } else {
+            mediaPlayer.spuTracks?.firstOrNull { td ->
+                td.id >= 0 && td.name.contains(selectedSubLabel, ignoreCase = true)
+            }?.let { mediaPlayer.spuTrack = it.id }
+        }
+    }
+
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     LaunchedEffect(mediaPlayer) {
         mediaPlayer.setEventListener { event ->
@@ -60,6 +77,7 @@ fun VlcVideoSurface(
                     MediaPlayer.Event.Playing -> {
                         onStatus("")
                         onPlayingChanged(true)
+                        applyTrackPrefs()
                     }
                     MediaPlayer.Event.Paused -> onPlayingChanged(false)
                     MediaPlayer.Event.EndReached -> {
@@ -99,6 +117,10 @@ fun VlcVideoSurface(
 
     LaunchedEffect(playbackSpeed) {
         mediaPlayer.rate = playbackSpeed
+    }
+
+    LaunchedEffect(selectedAudioLabel, selectedSubLabel) {
+        applyTrackPrefs()
     }
 
     var lastSeekAtMs by remember { mutableLongStateOf(0L) }

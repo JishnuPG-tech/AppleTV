@@ -29,6 +29,8 @@ data class DownloadTaskState(
     val totalBytes: Long = 0L,
     val speedBytesPerSec: Long = 0L,
     val etaSeconds: Long = 0L,
+    val qualityLabel: String = "",
+    val sizeLabel: String = "",
     val localPath: String? = null,
 ) {
     val progress: Float
@@ -128,6 +130,9 @@ object ParallelDownloader {
     }
 
     private fun updateState(state: DownloadTaskState) {
+        if (state.status == DownloadStatus.DOWNLOADING && pauseFlags[state.itemId]?.get() == true) {
+            return
+        }
         _downloads.update { it + (state.itemId to state) }
     }
 
