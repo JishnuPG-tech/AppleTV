@@ -12,6 +12,7 @@ data class SyncResult(
     val items: List<MediaItem>,
     val statusMessage: String,
     val isLive: Boolean,
+    val isUnauthorized: Boolean = false,
 )
 
 /**
@@ -40,11 +41,21 @@ class CatalogRepository(private val config: ApiConfig) {
                 readTimeout = 10000
                 requestMethod = "GET"
                 setRequestProperty("Accept", "application/json")
-                if (config.apiKey.isNotBlank()) {
-                    setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+                val bearer = config.authToken.ifBlank { config.apiKey }
+                if (bearer.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $bearer")
                 }
             }
             val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_UNAUTHORIZED) {
+                conn.disconnect()
+                return@withContext SyncResult(
+                    items = emptyList(),
+                    statusMessage = "Session expired — please sign in again",
+                    isLive = false,
+                    isUnauthorized = true,
+                )
+            }
             if (code !in 200..299) {
                 conn.disconnect()
                 return@withContext SyncResult(

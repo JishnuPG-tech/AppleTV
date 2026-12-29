@@ -308,6 +308,19 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true, syncStatus = "Connecting to server…") }
             val result = repository.fetchCatalog()
+            if (result.isUnauthorized) {
+                signOut()
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        isInitialLoading = false,
+                        isServerLive = false,
+                        authError = "Session expired or revoked. Please sign in again.",
+                        syncStatus = result.statusMessage,
+                    )
+                }
+                return@launch
+            }
             _uiState.update {
                 it.copy(
                     catalog = result.items,

@@ -107,8 +107,11 @@ class ApiConfig(context: Context) {
     fun upcomingUrl(region: String = "IN"): String = "$baseUrl/tg-stream/upcoming?region=$region"
     fun loginUrl(): String = "$baseUrl/tg-stream/auth/login"
     fun registerUrl(): String = "$baseUrl/tg-stream/auth/register"
-    fun streamUrl(chatId: Long, messageId: Long): String =
-        "$baseUrl/tg-stream/stream/$chatId/$messageId/video.mp4"
+    fun streamUrl(chatId: Long, messageId: Long): String {
+        val base = "$baseUrl/tg-stream/stream/$chatId/$messageId/video.mp4"
+        val tok = authToken.trim()
+        return if (tok.isNotEmpty()) "$base?token=${java.net.URLEncoder.encode(tok, "UTF-8")}" else base
+    }
 
     companion object {
         const val DEFAULT_BASE_URL = "https://tg-stream-ml2y.onrender.com"
