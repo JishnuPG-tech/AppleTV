@@ -49,7 +49,7 @@ class ApiConfig(context: Context) {
         }
 
     var profileName: String
-        get() = prefs.getString(KEY_PROFILE_NAME, "Jishnu PG").orEmpty()
+        get() = prefs.getString(KEY_PROFILE_NAME, "Account").orEmpty()
         set(value) {
             prefs.edit().putString(KEY_PROFILE_NAME, value.trim()).apply()
         }

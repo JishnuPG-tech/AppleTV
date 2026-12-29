@@ -41,7 +41,7 @@ data class AppleTvUiState(
     val syncStatus: String = "Demo catalog loaded",
     val onboardingComplete: Boolean = false,
     val userEmail: String = "",
-    val profileName: String = "Jishnu PG",
+    val profileName: String = "Account",
     val profilePhotoUri: String = "",
     val authToken: String = "",
     val authLoading: Boolean = false,
@@ -85,7 +85,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
 
     fun completeOnboarding(email: String, name: String) {
         apiConfig.userEmail = email
-        apiConfig.profileName = name.ifBlank { "Jishnu PG" }
+        apiConfig.profileName = name.ifBlank { "Account" }
         apiConfig.onboardingComplete = true
         _uiState.update {
             it.copy(
@@ -129,7 +129,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateProfileName(name: String) {
-        apiConfig.profileName = name.ifBlank { "Jishnu PG" }
+        apiConfig.profileName = name.ifBlank { "Account" }
         _uiState.update { it.copy(profileName = apiConfig.profileName) }
     }
 
@@ -229,7 +229,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                         Triple(
                             true,
                             json.optString("token", ""),
-                            json.optString("display_name", "Jishnu P G"),
+                            json.optString("display_name", ""),
                         )
                     } else {
                         Triple(
@@ -243,7 +243,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             if (result.first && result.second.isNotBlank()) {
                 apiConfig.userEmail = email.trim()
                 apiConfig.authToken = result.second
-                apiConfig.profileName = result.third.ifBlank { "Jishnu P G" }
+                apiConfig.profileName = result.third.ifBlank { normEmail.substringBefore("@").ifBlank { "Account" } }
                 _uiState.update {
                     it.copy(
                         authLoading = false,

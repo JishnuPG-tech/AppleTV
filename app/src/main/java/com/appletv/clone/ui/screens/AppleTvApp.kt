@@ -109,7 +109,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
     ) {
         when {
             state.playerItem != null -> viewModel.closePlayer()
-            state.showProfileSheet -> viewModel.closeProfileSheet()
+            state.showProfileSheet -> viewModel.closeProfile()
             state.detailItem != null -> viewModel.closeDetail()
             state.selectedTab != TvTab.HOME -> viewModel.selectTab(TvTab.HOME)
         }
@@ -1895,7 +1895,7 @@ private fun ProfileSheetContent(
                             value = nameInput,
                             onValueChange = {
                                 nameInput = it
-                                accCfg.profileName = it.ifBlank { "Jishnu PG" }
+                                accCfg.profileName = it.ifBlank { "Account" }
                                 profileName = accCfg.profileName
                             },
                             label = { Text("Full name", color = Color.White.copy(alpha = 0.52f)) },
