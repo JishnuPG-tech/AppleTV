@@ -92,6 +92,8 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
     }
     var watchlist by rememberSaveable { mutableStateOf(false) }
 
+    var pendingCancelTask by remember { mutableStateOf<DownloadTaskState?>(null) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -191,7 +193,7 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                                 task = task,
                                 media = media,
                                 onToggle = { ParallelDownloader.startOrToggle(context, task.itemId, task.title, task.url) },
-                                onRemove = { ParallelDownloader.cancel(context, task.itemId) },
+                                onRemove = { pendingCancelTask = task },
                                 onPlay = { media?.let(vm::openDetail) },
                             )
                         }
@@ -204,9 +206,111 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                                 task = task,
                                 media = media,
                                 onToggle = { ParallelDownloader.startOrToggle(context, task.itemId, task.title, task.url) },
-                                onRemove = { ParallelDownloader.cancel(context, task.itemId) },
-                                onPlay = { media?.let(vm::openDetail) },
+                                onRemove = { pendingCancelTask = task },
+                                onPlay = {
+                                    val localUri = task.localPath?.let { "file://$it" }
+                                    val offlineMedia = (media ?: MediaItem(
+                                        id = task.itemId,
+                                        title = task.title,
+                                        eyebrow = "OFFLINE DOWNLOAD",
+                                        genre = "Download",
+                                        year = "",
+                                        rating = "PG-13",
+                                        badges = listOf("Offline", "HD"),
+                                        progress = 0f,
+                                        gradientColors = listOf(Color(0xFF1C1C1E), Color(0xFF2C2C2E)),
+                                        description = "Downloaded video file available for offline viewing.",
+                                        episodes = emptyList(),
+                                    )).run {
+                                        val playUrl = localUri ?: streamUrl
+                                        copy(
+                                            streamUrl = playUrl,
+                                            episodes = listOf(
+                                                com.appletv.clone.data.Episode(
+                                                    number = 1,
+                                                    title = title,
+                                                    duration = "Offline",
+                                                    streamUrl = playUrl,
+                                                )
+                                            )
+                                        )
+                                    }
+                                    vm.openPlayer(offlineMedia, offlineMedia.episodes.first())
+                                },
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        val taskToCancel = pendingCancelTask
+        if (taskToCancel != null) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { pendingCancelTask = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .clickable { pendingCancelTask = null },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(310.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xFF1C1C1E))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Cancel Download?",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Are you sure you want to cancel downloading \"${taskToCancel.title}\"? Downloaded progress will be removed.",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 13.5.sp,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 18.sp,
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .clickable { pendingCancelTask = null },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Keep", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFF453A))
+                                    .clickable {
+                                        ParallelDownloader.cancel(context, taskToCancel.itemId)
+                                        pendingCancelTask = null
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

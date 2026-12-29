@@ -179,27 +179,36 @@ internal fun DetailSheetContent(
                             .background(Color.White.copy(0.18f))
                             .clickable {
                                 val u = item.streamUrl ?: return@clickable
-                                val list = item.variants.ifEmpty {
-                                    listOf(
-                                        com.appletv.clone.data.StreamVariant(
-                                            quality = "Original",
-                                            codec = item.language?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
-                                            fileSize = 0L,
-                                            fileSizeLabel = "",
-                                            streamUrl = u,
+                                val status = dlState?.status
+                                if (status == com.appletv.clone.data.DownloadStatus.DOWNLOADING ||
+                                    status == com.appletv.clone.data.DownloadStatus.PAUSED ||
+                                    status == com.appletv.clone.data.DownloadStatus.FAILED) {
+                                    val msg = com.appletv.clone.data.ParallelDownloader.startOrToggle(dlScopeCtx, item.id, item.title, u)
+                                    if (msg != null) android.widget.Toast.makeText(dlScopeCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val list = item.variants.ifEmpty {
+                                        listOf(
+                                            com.appletv.clone.data.StreamVariant(
+                                                quality = "Original",
+                                                codec = item.language?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
+                                                fileSize = 0L,
+                                                fileSizeLabel = "",
+                                                streamUrl = u,
+                                            )
                                         )
-                                    )
-                                }
-                                qualityPickerTitle = item.title
-                                qualityPickerVariants = list
-                                qualityPickerAction = { v ->
-                                    com.appletv.clone.data.ParallelDownloader.startOrToggle(
-                                        dlScopeCtx,
-                                        item.id,
-                                        "${item.title} (${v.quality})",
-                                        v.streamUrl,
-                                    )
-                                    qualityPickerTitle = null
+                                    }
+                                    qualityPickerTitle = item.title
+                                    qualityPickerVariants = list
+                                    qualityPickerAction = { v ->
+                                        val msg = com.appletv.clone.data.ParallelDownloader.startOrToggle(
+                                            dlScopeCtx,
+                                            item.id,
+                                            "${item.title} (${v.quality})",
+                                            v.streamUrl,
+                                        )
+                                        if (msg != null) android.widget.Toast.makeText(dlScopeCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                        qualityPickerTitle = null
+                                    }
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -253,13 +262,17 @@ internal fun DetailSheetContent(
                 ),
             )
             if (!isMovie) {
-                val bySeason = item.episodes.groupBy { it.season }.toSortedMap()
-                val seasonKeys = bySeason.keys.toList()
+                val bySeason = remember(item.episodes) {
+                    item.episodes.groupBy { it.season }.toSortedMap()
+                }
+                val seasonKeys = remember(bySeason) { bySeason.keys.toList() }
                 var selectedSeason by remember(item.id) {
                     mutableIntStateOf(nextEp?.season ?: seasonKeys.firstOrNull() ?: 1)
                 }
                 var seasonMenuExpanded by remember { mutableStateOf(false) }
-                val activeEpisodes = bySeason[selectedSeason].orEmpty().sortedBy { it.number }
+                val activeEpisodes = remember(bySeason, selectedSeason) {
+                    bySeason[selectedSeason].orEmpty().sortedBy { it.number }
+                }
 
                 Spacer(Modifier.height(22.dp))
                 // Interactive Season N ↕ Picker (LiquidDroid LiquidMenu)
@@ -472,28 +485,45 @@ internal fun DetailSheetContent(
                                             downloadKey = "${item.id}_s${ep.season}_e${ep.number}",
                                             size = 28.dp,
                                             onClick = {
+                                                val epKey = "${item.id}_s${ep.season}_e${ep.number}"
                                                 val epUrl = ep.streamUrl ?: item.streamUrl ?: return@AppleDownloadCircleButton
-                                                val list = ep.variants.ifEmpty {
-                                                    listOf(
-                                                        com.appletv.clone.data.StreamVariant(
-                                                            quality = "Original",
-                                                            codec = item.language?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
-                                                            fileSize = 0L,
-                                                            fileSizeLabel = "",
-                                                            streamUrl = epUrl,
-                                                        )
-                                                    )
-                                                }
-                                                qualityPickerTitle = "${item.title} · S${ep.season}E${ep.number}"
-                                                qualityPickerVariants = list
-                                                qualityPickerAction = { v ->
-                                                    com.appletv.clone.data.ParallelDownloader.startOrToggle(
+                                                val dlMap = com.appletv.clone.data.ParallelDownloader.downloads.value
+                                                val epDlState = dlMap[epKey]
+                                                val status = epDlState?.status
+                                                if (status == com.appletv.clone.data.DownloadStatus.DOWNLOADING ||
+                                                    status == com.appletv.clone.data.DownloadStatus.PAUSED ||
+                                                    status == com.appletv.clone.data.DownloadStatus.FAILED) {
+                                                    val msg = com.appletv.clone.data.ParallelDownloader.startOrToggle(
                                                         dlScopeCtx,
-                                                        "${item.id}_s${ep.season}_e${ep.number}",
-                                                        "${item.title} S${ep.season}E${ep.number} (${v.quality})",
-                                                        v.streamUrl,
+                                                        epKey,
+                                                        "${item.title} S${ep.season}E${ep.number}",
+                                                        epUrl,
                                                     )
-                                                    qualityPickerTitle = null
+                                                    if (msg != null) android.widget.Toast.makeText(dlScopeCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    val list = ep.variants.ifEmpty {
+                                                        listOf(
+                                                            com.appletv.clone.data.StreamVariant(
+                                                                quality = "Original",
+                                                                codec = item.language?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty(),
+                                                                fileSize = 0L,
+                                                                fileSizeLabel = "",
+                                                                streamUrl = epUrl,
+                                                            )
+                                                        )
+                                                    }
+                                                    qualityPickerTitle = "${item.title} · S${ep.season}E${ep.number}"
+                                                    qualityPickerVariants = list
+                                                    qualityPickerAction = { v ->
+                                                        val msg = com.appletv.clone.data.ParallelDownloader.startOrToggle(
+                                                            dlScopeCtx,
+                                                            epKey,
+                                                            "${item.title} S${ep.season}E${ep.number} (${v.quality})",
+                                                            v.streamUrl,
+                                                        )
+                                                        if (msg != null) android.widget.Toast.makeText(dlScopeCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                                        qualityPickerTitle = null
+                                                    }
                                                 }
                                             },
                                         )

@@ -22,7 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +64,7 @@ internal fun DownloadsScreen(
     val totalBytes = remember(allTasks) {
         allTasks.sumOf { if (it.status == DownloadStatus.COMPLETED && it.totalBytes > 0L) it.totalBytes else it.downloadedBytes }
     }
+    var pendingCancelTask by remember { mutableStateOf<DownloadTaskState?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -200,7 +203,7 @@ internal fun DownloadsScreen(
                         ParallelDownloader.startOrToggle(context, task.itemId, task.title, task.url)
                     },
                     onCancel = {
-                        ParallelDownloader.cancel(context, task.itemId)
+                        pendingCancelTask = task
                     },
                 )
                 HorizontalDivider(
@@ -262,7 +265,7 @@ internal fun DownloadsScreen(
                             .size(32.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFFF453A).copy(alpha = 0.14f))
-                            .clickable { ParallelDownloader.cancel(context, task.itemId) },
+                            .clickable { pendingCancelTask = task },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -278,6 +281,79 @@ internal fun DownloadsScreen(
                     thickness = 0.5.dp,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
+            }
+        }
+    }
+
+    val taskToCancel = pendingCancelTask
+    if (taskToCancel != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { pendingCancelTask = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .clickable { pendingCancelTask = null },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(310.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xFF1C1C1E))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Cancel Download?",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Are you sure you want to cancel downloading \"${taskToCancel.title}\"? Downloaded progress will be removed.",
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 13.5.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable { pendingCancelTask = null },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Keep", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFF453A))
+                                .clickable {
+                                    ParallelDownloader.cancel(context, taskToCancel.itemId)
+                                    pendingCancelTask = null
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         }
     }

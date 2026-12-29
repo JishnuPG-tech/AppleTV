@@ -70,9 +70,10 @@ object UpcomingReminderStore {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val parsedMs = runCatching {
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(releaseDate)?.time
-        }.getOrNull()
+        val formats = listOf("yyyy-MM-dd", "dd-MM-yyyy", "dd/MM/yyyy", "yyyy/MM/dd", "MMM dd, yyyy")
+        val parsedMs = formats.firstNotNullOfOrNull { fmt ->
+            runCatching { SimpleDateFormat(fmt, Locale.US).parse(releaseDate)?.time }.getOrNull()
+        }
         val triggerAt = parsedMs?.takeIf { it > System.currentTimeMillis() } ?: return
         runCatching {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt + 9L * 3600L * 1000L, pi)

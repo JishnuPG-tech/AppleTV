@@ -106,6 +106,7 @@ class ApiConfig(context: Context) {
     fun catalogUrl(): String = "$baseUrl/tg-stream/catalog"
     fun upcomingUrl(region: String = "IN"): String = "$baseUrl/tg-stream/upcoming?region=$region"
     fun loginUrl(): String = "$baseUrl/tg-stream/auth/login"
+    fun registerUrl(): String = "$baseUrl/tg-stream/auth/register"
     fun streamUrl(chatId: Long, messageId: Long): String =
         "$baseUrl/tg-stream/stream/$chatId/$messageId/video.mp4"
 

@@ -170,18 +170,40 @@ object ParallelDownloader {
         notifyProgress(context.applicationContext, next)
     }
 
+    fun getDownloadDir(context: Context): File {
+        val publicDownloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val appleTvFolder = File(publicDownloads, "Apple TV")
+        if (appleTvFolder.exists() || appleTvFolder.mkdirs()) {
+            return appleTvFolder
+        }
+        val publicMovies = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES)
+        val moviesAppleTvFolder = File(publicMovies, "Apple TV")
+        if (moviesAppleTvFolder.exists() || moviesAppleTvFolder.mkdirs()) {
+            return moviesAppleTvFolder
+        }
+        return File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "Apple TV").apply { mkdirs() }
+    }
+
     fun cancel(context: Context, itemId: String) {
         pauseFlags[itemId]?.set(true)
         activeJobs.remove(itemId)?.cancel()
         pauseFlags.remove(itemId)
+        val task = _downloads.value[itemId]
         _downloads.update { it - itemId }
         runCatching {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(itemId.hashCode())
-            val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
-            val safeName = itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val dir = getDownloadDir(context)
+            val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
+            val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             File(dir, "$safeName.part").delete()
             File(dir, "$safeName.pos").delete()
+            File(dir, "$safeName.mkv").delete()
+            val oldDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
+            val oldSafeName = itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            File(oldDir, "$oldSafeName.part").delete()
+            File(oldDir, "$oldSafeName.pos").delete()
+            File(oldDir, "$oldSafeName.mkv").delete()
         }
     }
 
@@ -204,8 +226,9 @@ object ParallelDownloader {
 
         val job = scope.launch {
             runCatching {
-                val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads").apply { mkdirs() }
-                val safeName = itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val dir = getDownloadDir(context)
+                val cleanTitle = title.replace(Regex("[^a-zA-Z0-9 _-]"), "_").trim()
+                val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                 val partFile = File(dir, "$safeName.part")
                 val metaFile = File(dir, "$safeName.pos")
                 val finalFile = File(dir, "$safeName.mkv")
@@ -282,6 +305,14 @@ object ParallelDownloader {
                     if (finalFile.exists()) finalFile.delete()
                     partFile.renameTo(finalFile)
                     metaFile.delete()
+                    runCatching {
+                        android.media.MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(finalFile.absolutePath),
+                            arrayOf("video/x-matroska", "video/mp4"),
+                            null,
+                        )
+                    }
                     val done = DownloadTaskState(
                         itemId = itemId,
                         title = title,

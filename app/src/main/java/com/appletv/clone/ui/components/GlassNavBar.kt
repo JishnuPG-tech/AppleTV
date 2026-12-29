@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -185,34 +186,49 @@ fun GlassNavBar(
                                 tint = color,
                                 modifier = Modifier.size(23.dp),
                             )
-                            TvTab.LIBRARY -> Column(
-                                modifier = Modifier.size(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Bottom,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(12.dp)
-                                        .height(1.8.dp)
-                                        .clip(CircleShape)
-                                        .background(color),
-                                )
-                                Spacer(Modifier.height(1.8.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .width(17.dp)
-                                        .height(1.8.dp)
-                                        .clip(CircleShape)
-                                        .background(color),
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .width(23.dp)
-                                        .height(15.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(color),
-                                )
+                            TvTab.LIBRARY -> Box(contentAlignment = Alignment.TopEnd) {
+                                Column(
+                                    modifier = Modifier.size(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(12.dp)
+                                            .height(1.8.dp)
+                                            .clip(CircleShape)
+                                            .background(color),
+                                    )
+                                    Spacer(Modifier.height(1.8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(17.dp)
+                                            .height(1.8.dp)
+                                            .clip(CircleShape)
+                                            .background(color),
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(23.dp)
+                                            .height(15.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(color),
+                                    )
+                                }
+                                val dlMap by com.appletv.clone.data.ParallelDownloader.downloads.collectAsState()
+                                val hasActiveDownloads = remember(dlMap) {
+                                    dlMap.values.any { it.status == com.appletv.clone.data.DownloadStatus.DOWNLOADING }
+                                }
+                                if (hasActiveDownloads) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = 5.dp, y = (-3).dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFF3B30)),
+                                    )
+                                }
                             }
                             TvTab.SEARCH -> Unit
                         }

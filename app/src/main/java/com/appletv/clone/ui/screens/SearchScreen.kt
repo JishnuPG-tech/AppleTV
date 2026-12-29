@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -71,6 +72,17 @@ internal fun SearchScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                     onValueChange = vm::updateSearch,
                     placeholder = { Text("Shows, Movies, and More") },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    trailingIcon = {
+                        if (state.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { vm.updateSearch("") }) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Filled.Close,
+                                    contentDescription = "Clear search",
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                )
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(

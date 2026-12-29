@@ -132,15 +132,17 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
         state.catalog.shuffled().take(5)
     }
     val progressMap by com.appletv.clone.data.WatchProgressStore.entries.collectAsState()
-    val continueItems = state.catalog.mapNotNull { item ->
-        val mk = com.appletv.clone.data.WatchProgressStore.movieKey(item.id)
-        val best = progressMap[mk] ?: item.episodes
-            .mapNotNull { progressMap[com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, it.season, it.number)] }
-            .maxByOrNull { it.updatedAt }
-        if (best != null && best.progress > 0.01f && best.progress < 0.90f) {
-            Triple(item.copy(progress = best.progress), best.updatedAt, best.progress)
-        } else null
-    }.sortedByDescending { it.second }.map { it.first }
+    val continueItems = remember(state.catalog, progressMap) {
+        state.catalog.mapNotNull { item ->
+            val mk = com.appletv.clone.data.WatchProgressStore.movieKey(item.id)
+            val best = progressMap[mk] ?: item.episodes
+                .mapNotNull { progressMap[com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, it.season, it.number)] }
+                .maxByOrNull { it.updatedAt }
+            if (best != null && best.progress > 0.01f && best.progress < 0.90f) {
+                Triple(item.copy(progress = best.progress), best.updatedAt, best.progress)
+            } else null
+        }.sortedByDescending { it.second }.map { it.first }
+    }
     val pagerState = rememberPagerState(initialPage = state.heroIndex.coerceIn(0, (heroItems.size - 1).coerceAtLeast(0))) { heroItems.size }
     LaunchedEffect(pagerState.currentPage) {
         vm.selectHero(pagerState.currentPage)
@@ -171,7 +173,7 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Dynamic ambient blurred background glow matching focused hero card
+        // Dynamic ambient background glow matching focused hero card (pure hardware gradient, zero fill-rate stall)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -182,8 +184,7 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                         0.45f to ambientMid.copy(alpha = 0.55f),
                         1f to MaterialTheme.colorScheme.background,
                     )
-                )
-                .blur(40.dp),
+                ),
         )
 
         LazyColumn(
@@ -212,8 +213,6 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                                 .clickable { vm.openDetail(hero) },
                         ) {
                             if (!hero.backdropUrl.isNullOrBlank() || !hero.posterUrl.isNullOrBlank()) {
-                                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                                val scaleSettle = 1f - (kotlin.math.abs(pageOffset) * 0.03f)
                                 AsyncImage(
                                     model = hero.posterUrl ?: hero.backdropUrl,
                                     contentDescription = hero.title,
@@ -221,6 +220,8 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
+                                            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                                            val scaleSettle = 1f - (kotlin.math.abs(pageOffset) * 0.03f)
                                             translationX = pageOffset * size.width * 0.25f
                                             scaleX = scaleSettle
                                             scaleY = scaleSettle
@@ -352,7 +353,7 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(moviesOnly) { item ->
+                    items(items = moviesOnly, key = { "movie_${it.id}" }) { item ->
                         MediaCard(item = item, tall = true, showProgress = false, rank = null) { vm.openDetail(item) }
                     }
                 }
@@ -375,9 +376,7 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
         }
 
         // Top 10 Today (Apple TV+ / Netflix ranked poster rail)
-        val topTen = state.catalog
-            .sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
-            .take(10)
+        val topTen = state.catalog.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }.take(10)
         if (topTen.size >= 3) {
             item { RailTitle("Top 10 Today") }
             item {
@@ -397,26 +396,30 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
         }
 
         // User-based personalized recommendations ("Because You Watched <Title>" or "Trending Now")
-        val watchedIds = progressMap.keys.map { it.substringBefore("::") }.toSet()
-        val seedItems = state.catalog.filter { it.id in watchedIds || it.id in state.watchlistIds }
-        val likedGenres = seedItems
-            .flatMap { it.genre.split(",", "/", "·") }
-            .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() && it != "movie" && it != "series" }
-            .groupingBy { it }
-            .eachCount()
-        val recommended = state.catalog
-            .filter { it.id !in watchedIds }
-            .sortedByDescending { item ->
-                val genreScore = item.genre.split(",", "/", "·")
-                    .sumOf { likedGenres[it.trim().lowercase()] ?: 0 } * 3
-                val ratingScore = item.rating.toDoubleOrNull()?.toInt() ?: 0
-                genreScore + ratingScore
-            }
-            .take(10)
-        if (recommended.isNotEmpty()) {
+        val recommendedResult = run {
+            val watchedIds = progressMap.keys.map { it.substringBefore("::") }.toSet()
+            val seedItems = state.catalog.filter { it.id in watchedIds || it.id in state.watchlistIds }
+            val likedGenres = seedItems
+                .flatMap { it.genre.split(",", "/", "·") }
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() && it != "movie" && it != "series" }
+                .groupingBy { it }
+                .eachCount()
+            val recs = state.catalog
+                .filter { it.id !in watchedIds }
+                .sortedByDescending { item ->
+                    val genreScore = item.genre.split(",", "/", "·")
+                        .sumOf { likedGenres[it.trim().lowercase()] ?: 0 } * 3
+                    val ratingScore = item.rating.toDoubleOrNull()?.toInt() ?: 0
+                    genreScore + ratingScore
+                }
+                .take(10)
             val seedTitle = seedItems.firstOrNull()?.title
             val recTitle = if (seedTitle != null) "Because You Watched $seedTitle" else "Trending Now"
+            recTitle to recs
+        }
+        val (recTitle, recommended) = recommendedResult
+        if (recommended.isNotEmpty()) {
             item { RailTitle(recTitle) }
             item {
                 LazyRow(

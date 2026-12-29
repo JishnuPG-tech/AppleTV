@@ -21,6 +21,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,7 +120,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 }
             }
 
-            if (onboardingStep == 7 && state.playerItem == null) {
+            if (onboardingStep == 7 && state.playerItem == null && !state.showProfileSheet) {
                 GlassNavBar(
                     haze = hazeState,
                     selectedTab = state.selectedTab,
@@ -194,70 +195,79 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 }
             }
 
-            // Pure Full-Screen Settings (no draggable sheet)
-            if (state.showProfileSheet) {
+            // Fast In-Tree Full-Screen Settings Overlay (0ms window creation lag)
+            AnimatedVisibility(
+                visible = state.showProfileSheet,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it },
+                exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Settings",
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable { viewModel.closeProfile() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        ProfileSheetContent(
+                            darkTheme = state.darkTheme,
+                            serverUrl = state.serverUrl,
+                            apiKey = state.apiKey,
+                            isSyncing = state.isSyncing,
+                            syncStatus = state.syncStatus,
+                            profilePhotoUri = state.profilePhotoUri,
+                            onUpdateProfilePhoto = viewModel::updateProfilePhoto,
+                            onToggleTheme = viewModel::toggleTheme,
+                            onSaveAndSync = viewModel::saveServerConfigAndSync,
+                            onSignOut = {
+                                viewModel.signOut()
+                                onboardingStep = 0
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Fullscreen Player Overlay (Always on top of all windows, including ModalBottomSheet)
+            val currentPlayerItem = state.playerItem
+            if (currentPlayerItem != null) {
                 androidx.compose.ui.window.Dialog(
-                    onDismissRequest = viewModel::closeProfile,
+                    onDismissRequest = viewModel::closePlayer,
                     properties = androidx.compose.ui.window.DialogProperties(
                         usePlatformDefaultWidth = false,
                         decorFitsSystemWindows = false,
                     ),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black)
-                            .statusBarsPadding()
-                            .navigationBarsPadding(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Settings",
-                                color = Color.White,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.5).sp,
-                            )
-                            dev.liquiddroid.compose.LiquidIconButton(
-                                symbol = dev.liquiddroid.compose.GlassSymbol.Close,
-                                contentDescription = "Close",
-                                onClick = { viewModel.closeProfile() },
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            ProfileSheetContent(
-                                darkTheme = state.darkTheme,
-                                serverUrl = state.serverUrl,
-                                apiKey = state.apiKey,
-                                isSyncing = state.isSyncing,
-                                syncStatus = state.syncStatus,
-                                profilePhotoUri = state.profilePhotoUri,
-                                onUpdateProfilePhoto = viewModel::updateProfilePhoto,
-                                onToggleTheme = viewModel::toggleTheme,
-                                onSaveAndSync = viewModel::saveServerConfigAndSync,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Fullscreen Player Overlay
-            AnimatedVisibility(
-                visible = state.playerItem != null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                state.playerItem?.let { item ->
                     PlayerOverlay(
-                        item = item,
+                        item = currentPlayerItem,
                         episodeTitle = state.playerEpisode?.title ?: "",
-                        streamUrl = state.playerEpisode?.streamUrl ?: item.streamUrl,
+                        streamUrl = state.playerEpisode?.streamUrl ?: currentPlayerItem.streamUrl,
                         isPlaying = state.isPlaying,
                         progress = state.playerProgress,
                         onClose = viewModel::closePlayer,
@@ -547,6 +557,32 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 shape = CircleShape,
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                             ) { Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                            var showRegisterSheet by remember { mutableStateOf(false) }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "Register",
+                                color = Color(0xFF0A84FF),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .clickable { showRegisterSheet = true }
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                            if (showRegisterSheet) {
+                                com.appletv.clone.ui.components.RegisterSheet(
+                                    onRegister = { name, email, password, photoUri, onDone ->
+                                        viewModel.register(name, email, password, photoUri) { ok, err ->
+                                            onDone(ok, err)
+                                            if (ok) {
+                                                showRegisterSheet = false
+                                                onboardingStep = 7
+                                            }
+                                        }
+                                    },
+                                    onDismiss = { showRegisterSheet = false },
+                                )
+                            }
                         }
                     }
                 }
@@ -699,6 +735,26 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 shape = CircleShape,
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                             ) { Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                            var showRegisterSheet by remember { mutableStateOf(false) }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "Register",
+                                color = Color(0xFF0A84FF),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .clickable { showRegisterSheet = true }
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                            if (showRegisterSheet) {
+                                com.appletv.clone.ui.components.RegisterSheet(
+                                    onRegister = { name, email, password, photoUri, onDone ->
+                                        viewModel.register(name, email, password, photoUri, onDone)
+                                    },
+                                    onDismiss = { showRegisterSheet = false },
+                                )
+                            }
                         }
                     }
                 }
@@ -1258,23 +1314,30 @@ internal fun MediaCard(
             .applePressScale()
             .clickable(onClick = onClick),
     ) {
-        val pulse by rememberInfiniteTransition(label = "card_shimmer").animateFloat(
-            initialValue = 0.14f,
-            targetValue = 0.28f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-            label = "card_shimmer_alpha",
-        )
+        val imageUrl = remember(item.posterUrl, item.backdropUrl, tall) {
+            if (tall) item.posterUrl else (item.backdropUrl ?: item.posterUrl)
+        }
+        val context = LocalContext.current
+        val imageRequest = remember(imageUrl, context) {
+            if (imageUrl.isNullOrBlank()) null else {
+                coil.request.ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .crossfade(150)
+                    .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                    .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                    .build()
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (tall) 208.dp else 96.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF1C1C1E).copy(alpha = 0.9f))
-                .background(Color.White.copy(alpha = if (item.posterUrl.isNullOrBlank()) pulse else 0.04f)),
+                .background(Color(0xFF1C1C1E)),
         ) {
-            if (!item.posterUrl.isNullOrBlank()) {
+            if (imageRequest != null) {
                 AsyncImage(
-                    model = if (tall) item.posterUrl else (item.backdropUrl ?: item.posterUrl),
+                    model = imageRequest,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -1439,6 +1502,7 @@ private fun ProfileSheetContent(
     onUpdateProfilePhoto: (String) -> Unit = {},
     onToggleTheme: () -> Unit,
     onSaveAndSync: (String, String) -> Unit,
+    onSignOut: () -> Unit = {},
 ) {
     val photoCtx = LocalContext.current
     val photoPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -1468,7 +1532,7 @@ private fun ProfileSheetContent(
     var signLanguage by remember { mutableStateOf(false) }
     var restrictionsEnabled by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = 28.dp)) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = 28.dp)) {
         if (activePage != "main") {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1482,7 +1546,9 @@ private fun ProfileSheetContent(
             }
         }
 
-        var profileName by remember { mutableStateOf("Jishnu PG") }
+        val prefsCtx = LocalContext.current
+        val apiCfg = remember(prefsCtx) { com.appletv.clone.data.ApiConfig(prefsCtx) }
+        var profileName by remember(apiCfg.profileName) { mutableStateOf(apiCfg.profileName) }
         var avatarIndex by remember { mutableIntStateOf(0) }
         val avatarGradients = listOf(
             listOf(Color(0xFF0A84FF), Color(0xFF5E5CE6)),
@@ -1509,7 +1575,7 @@ private fun ProfileSheetContent(
                 var downloadPath by remember { mutableStateOf(apiCfg.downloadPath) }
 
                 Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     // Profile Card (matching reference Image 1 & 2)
@@ -1559,6 +1625,8 @@ private fun ProfileSheetContent(
                     ) {
                         SettingsNavRow("Account", "Edit name & profile photo") { activePage = "account" }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        SettingsNavRow("Server & Sync", serverUrl.ifBlank { "Default Server" }) { activePage = "server" }
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                         SettingsNavRow("Audio & Languages", "$audioLang · ${if (spatialAudio) "Atmos" else "Stereo"}") { activePage = "audio" }
                         HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                         SettingsNavRow("Downloads", "$downloadQuality · $downloadPath") { activePage = "downloads" }
@@ -1590,7 +1658,7 @@ private fun ProfileSheetContent(
                         SettingsNavRow("Licenses & Attribution", "TMDB, JustWatch & open source") { activePage = "licenses" }
                     }
 
-                    // Bottom Sign out destructive pill card (matching reference Image 3)
+                    // Bottom Sign out destructive pill card
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1600,6 +1668,8 @@ private fun ProfileSheetContent(
                             .clickable {
                                 apiCfg.onboardingComplete = false
                                 apiCfg.userEmail = ""
+                                apiCfg.authToken = ""
+                                onSignOut()
                             }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1712,7 +1782,7 @@ private fun ProfileSheetContent(
                 val emailText = accCfg.userEmail.ifBlank { "Not signed in" }
 
                 Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(

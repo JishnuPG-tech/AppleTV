@@ -65,6 +65,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             profileName = apiConfig.profileName,
             profilePhotoUri = apiConfig.profilePhotoUri,
             authToken = apiConfig.authToken,
+            watchlistIds = apiConfig.watchlistIds,
             remindedUpcomingIds = com.appletv.clone.data.UpcomingReminderStore.loadAll(application),
         )
     )
@@ -112,7 +113,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     fun closeDetail() = _uiState.update { it.copy(detailItem = null) }
 
     fun openPlayer(item: MediaItem, episode: Episode = item.episodes.first()) = _uiState.update {
-        it.copy(detailItem = null, playerItem = item, playerEpisode = episode, isPlaying = true)
+        it.copy(playerItem = item, playerEpisode = episode, isPlaying = true)
     }
 
     fun closePlayer() = _uiState.update { it.copy(playerItem = null, playerEpisode = null) }
@@ -134,6 +135,69 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearAuthError() {
         _uiState.update { it.copy(authError = null) }
+    }
+
+    fun register(
+        name: String,
+        email: String,
+        password: String,
+        photoUri: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                var conn: java.net.HttpURLConnection? = null
+                try {
+                    val url = java.net.URL(apiConfig.registerUrl())
+                    conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15_000
+                        readTimeout = 20_000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    val payload = org.json.JSONObject()
+                        .put("name", name.trim())
+                        .put("email", email.trim())
+                        .put("password", password)
+                        .toString()
+                    conn.outputStream.use { it.write(payload.toByteArray()) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val obj = if (body.isNotBlank()) org.json.JSONObject(body) else org.json.JSONObject()
+                    if (code in 200..299 && obj.optBoolean("ok", false)) {
+                        Triple(true, obj.optString("token"), obj.optString("display_name", name.trim()))
+                    } else {
+                        Triple(false, null, obj.optString("error", "Registration failed"))
+                    }
+                } catch (e: Throwable) {
+                    Triple(false, null, e.message ?: "Network error")
+                } finally {
+                    conn?.disconnect()
+                }
+            }
+            if (res.first && !res.second.isNullOrBlank()) {
+                val cleanName = res.third.ifBlank { name.trim() }
+                apiConfig.userEmail = email.trim()
+                apiConfig.profileName = cleanName
+                apiConfig.authToken = res.second!!
+                if (photoUri.isNotBlank()) apiConfig.profilePhotoUri = photoUri
+                apiConfig.onboardingComplete = true
+                _uiState.update {
+                    it.copy(
+                        userEmail = email.trim(),
+                        profileName = cleanName,
+                        profilePhotoUri = if (photoUri.isNotBlank()) photoUri else it.profilePhotoUri,
+                        authToken = res.second!!,
+                        onboardingComplete = true,
+                    )
+                }
+                onResult(true, null)
+            } else {
+                onResult(false, res.third)
+            }
+        }
     }
 
     fun signIn(email: String, password: String, onSuccess: () -> Unit) {
@@ -253,6 +317,35 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                     isServerLive = result.isLive,
                     syncStatus = result.statusMessage,
                 )
+            }
+        }
+    }
+
+    fun saveProgressToServer(itemId: String, episodeNumber: Int, positionMs: Long, durationMs: Long) {
+        if (durationMs <= 0L) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val url = java.net.URL("${apiConfig.baseUrl}/tg-stream/progress")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("Content-Type", "application/json")
+                    if (apiConfig.authToken.isNotBlank()) {
+                        setRequestProperty("Authorization", "Bearer ${apiConfig.authToken}")
+                    }
+                }
+                val json = org.json.JSONObject()
+                    .put("item_id", itemId)
+                    .put("episode_number", episodeNumber)
+                    .put("progress", (positionMs.toDouble() / durationMs.toDouble()).coerceIn(0.0, 1.0))
+                    .put("position_ms", positionMs)
+                    .put("duration_ms", durationMs)
+                    .toString()
+                conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                conn.responseCode
+                conn.disconnect()
             }
         }
     }

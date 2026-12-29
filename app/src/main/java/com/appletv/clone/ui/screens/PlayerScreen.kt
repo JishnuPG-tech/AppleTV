@@ -131,7 +131,11 @@ internal fun PlayerOverlay(
         var audioTracks by remember(streamUrl) { mutableStateOf<List<Pair<String, androidx.media3.common.TrackSelectionOverride>>>(emptyList()) }
         var textTracks by remember(streamUrl) { mutableStateOf<List<Pair<String, androidx.media3.common.TrackSelectionOverride>>>(emptyList()) }
         var useSoftwareDecoder by remember(streamUrl) { mutableStateOf(false) }
-        var useVlc by remember(streamUrl) { mutableStateOf(false) }
+        var useVlc by remember(streamUrl, item.id) {
+            val lower = (streamUrl + " " + item.title + " " + item.eyebrow + " " + (item.variants.firstOrNull()?.codec ?: "")).lowercase()
+            val isHeavyCodec = lower.endsWith(".mkv") || lower.contains("2160p") || lower.contains("4k") || lower.contains("dv") || lower.contains("hdr") || lower.contains("hevc") || lower.contains("x265") || lower.contains("h265")
+            mutableStateOf(isHeavyCodec)
+        }
         var vlcSeekToMs by remember(streamUrl) { mutableStateOf<Long?>(null) }
         var lastSeekAtMs by remember(streamUrl) { mutableLongStateOf(0L) }
 
@@ -261,6 +265,36 @@ internal fun PlayerOverlay(
                     playWhenReady = true
                 }
         }
+        val progressEntries by com.appletv.clone.data.WatchProgressStore.entries.collectAsState()
+        val initialProgressKey = remember(item.id, streamUrl) {
+            val ep = item.episodes.firstOrNull { it.streamUrl == streamUrl }
+            if (ep != null) {
+                com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, ep.season, ep.number)
+            } else {
+                com.appletv.clone.data.WatchProgressStore.movieKey(item.id)
+            }
+        }
+        val initialSavedEntry = remember(initialProgressKey, progressEntries) { progressEntries[initialProgressKey] }
+
+        var initialSeekApplied by remember(streamUrl) { mutableStateOf(false) }
+        LaunchedEffect(streamUrl, initialSavedEntry) {
+            if (!initialSeekApplied && initialSavedEntry != null) {
+                val savedPos = initialSavedEntry.positionMs
+                val dur = initialSavedEntry.durationMs
+                if (savedPos > 3_000L && (dur <= 0L || savedPos < dur * 0.92f)) {
+                    initialSeekApplied = true
+                    positionMs = savedPos
+                    lastSeekAtMs = System.currentTimeMillis()
+                    if (useVlc) {
+                        vlcSeekToMs = savedPos
+                    } else {
+                        exoPlayer.seekTo(savedPos)
+                    }
+                    android.util.Log.i("AppleTVPlayer", "Auto-resumed $initialProgressKey to $savedPos ms")
+                }
+            }
+        }
+
         LaunchedEffect(exoPlayer, useVlc) {
             var tick = 0
             while (true) {
@@ -274,10 +308,16 @@ internal fun PlayerOverlay(
                     if (exoPlayer.duration > 0) durationMs = exoPlayer.duration
                 }
                 tick++
-                if (tick % 4 == 0 && durationMs > 0L) {
+                if (tick % 4 == 0 && durationMs > 0L && positionMs > 0L) {
+                    val currentEp = item.episodes.firstOrNull { it.streamUrl == streamUrl }
+                    val saveKey = if (currentEp != null) {
+                        com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, currentEp.season, currentEp.number)
+                    } else {
+                        com.appletv.clone.data.WatchProgressStore.movieKey(item.id)
+                    }
                     com.appletv.clone.data.WatchProgressStore.save(
                         context,
-                        com.appletv.clone.data.WatchProgressStore.movieKey(item.id),
+                        saveKey,
                         positionMs,
                         durationMs,
                     )
@@ -301,10 +341,13 @@ internal fun PlayerOverlay(
             activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
             onDispose {
                 activity?.requestedOrientation = prevOrientation
-                exoPlayer.playWhenReady = false
-                exoPlayer.volume = 0f
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    runCatching { exoPlayer.release() }
+                runCatching { exoPlayer.playWhenReady = false }
+                runCatching { exoPlayer.volume = 0f }
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    runCatching {
+                        exoPlayer.stop()
+                        exoPlayer.release()
+                    }
                 }
             }
         }

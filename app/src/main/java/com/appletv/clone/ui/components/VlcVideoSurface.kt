@@ -8,7 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -17,6 +20,8 @@ import org.videolan.libvlc.util.VLCVideoLayout
 /**
  * Self-contained LibVLC video surface that decodes 10-bit HEVC, Dolby Vision,
  * AC3, EAC3, DTS, MKV, and MP4 natively (same approach as Jellyfin Android).
+ * Configured with RV32 RGBA texture conversion, 3000ms caching, and SW fallback
+ * to prevent hardware decoder deadlock and 10-bit HEVC black screen.
  */
 @Composable
 fun VlcVideoSurface(
@@ -38,12 +43,14 @@ fun VlcVideoSurface(
         LibVLC(
             context,
             arrayListOf(
-                "--network-caching=1500",
-                "--file-caching=1500",
+                "--network-caching=3000",
+                "--file-caching=3000",
                 "--avcodec-hw=any",
-                "--avcodec-skiploopfilter=1",
-                "--no-drop-late-frames",
-                "--no-skip-frames",
+                "--avcodec-skiploopfilter=0",
+                "--vout=android_display,gles2,any",
+                "--android-display-chroma=RV32",
+                "--drop-late-frames",
+                "--skip-frames",
             ),
         )
     }
@@ -97,8 +104,10 @@ fun VlcVideoSurface(
     LaunchedEffect(streamUrl) {
         onStatus("Connecting…")
         val media = Media(libVlc, Uri.parse(streamUrl)).apply {
-            setHWDecoderEnabled(true, false)
-            addOption(":network-caching=1500")
+            setHWDecoderEnabled(true, true)
+            addOption(":network-caching=3000")
+            addOption(":clock-jitter=0")
+            addOption(":clock-synchro=0")
             addOption(":http-reconnect")
         }
         mediaPlayer.media = media
@@ -153,12 +162,15 @@ fun VlcVideoSurface(
 
     DisposableEffect(mediaPlayer, libVlc) {
         onDispose {
-            try {
-                mediaPlayer.stop()
-                mediaPlayer.detachViews()
-                mediaPlayer.release()
-                libVlc.release()
-            } catch (_: Throwable) {
+            runCatching { mediaPlayer.volume = 0 }
+            runCatching { mediaPlayer.pause() }
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    mediaPlayer.stop()
+                    mediaPlayer.detachViews()
+                    mediaPlayer.release()
+                    libVlc.release()
+                }
             }
         }
     }
@@ -166,7 +178,22 @@ fun VlcVideoSurface(
     AndroidView(
         factory = { ctx ->
             VLCVideoLayout(ctx).also { layout ->
-                mediaPlayer.attachViews(layout, null, false, false)
+                layout.post {
+                    runCatching {
+                        if (!mediaPlayer.vlcVout.areViewsAttached()) {
+                            mediaPlayer.attachViews(layout, null, true, false)
+                        }
+                    }
+                }
+            }
+        },
+        update = { layout ->
+            layout.post {
+                runCatching {
+                    if (!mediaPlayer.vlcVout.areViewsAttached()) {
+                        mediaPlayer.attachViews(layout, null, true, false)
+                    }
+                }
             }
         },
         modifier = modifier,
