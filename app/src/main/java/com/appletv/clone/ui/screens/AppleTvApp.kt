@@ -1,5 +1,6 @@
 package com.appletv.clone.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
@@ -99,6 +100,20 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
     var selectedGenres by remember { mutableStateOf(setOf("Sci-Fi", "Drama", "Action")) }
 
     val hazeState = remember { HazeState() }
+
+    BackHandler(
+        enabled = state.playerItem != null ||
+            state.showProfileSheet ||
+            state.detailItem != null ||
+            (onboardingStep == 7 && state.selectedTab != TvTab.HOME),
+    ) {
+        when {
+            state.playerItem != null -> viewModel.closePlayer()
+            state.showProfileSheet -> viewModel.closeProfileSheet()
+            state.detailItem != null -> viewModel.closeDetail()
+            state.selectedTab != TvTab.HOME -> viewModel.selectTab(TvTab.HOME)
+        }
+    }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalProfilePhotoUri provides state.profilePhotoUri) {
     Scaffold(
