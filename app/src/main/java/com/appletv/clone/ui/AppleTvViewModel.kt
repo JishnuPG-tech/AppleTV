@@ -75,6 +75,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<AppleTvUiState> = _uiState.asStateFlow()
 
     init {
+        com.appletv.clone.data.ParallelDownloader.restore(application)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val cached = repository.loadCachedCatalog()
             if (cached.isNotEmpty()) {

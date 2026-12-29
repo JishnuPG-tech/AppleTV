@@ -130,15 +130,82 @@ object ParallelDownloader {
         else -> "${sec}s"
     }
 
+    private const val PREFS_NAME = "appletv_downloads_state"
+    private const val PREFS_KEY = "tasks_json"
+    private var appContext: Context? = null
+
+    fun restore(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        val raw = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(PREFS_KEY, null) ?: return
+        runCatching {
+            val arr = org.json.JSONArray(raw)
+            val restored = LinkedHashMap<String, DownloadTaskState>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("itemId")
+                if (id.isBlank()) continue
+                val rawStatus = runCatching { DownloadStatus.valueOf(o.optString("status")) }
+                    .getOrDefault(DownloadStatus.PAUSED)
+                val finalStatus = if (rawStatus == DownloadStatus.DOWNLOADING) DownloadStatus.PAUSED else rawStatus
+                val localPath = o.optString("localPath").takeIf { it.isNotBlank() }
+                if (finalStatus == DownloadStatus.COMPLETED && (localPath == null || !File(localPath).exists())) {
+                    continue
+                }
+                restored[id] = DownloadTaskState(
+                    itemId = id,
+                    title = o.optString("title"),
+                    url = o.optString("url"),
+                    status = finalStatus,
+                    downloadedBytes = o.optLong("downloadedBytes", 0L),
+                    totalBytes = o.optLong("totalBytes", 0L),
+                    localPath = localPath,
+                )
+            }
+            if (restored.isNotEmpty()) {
+                _downloads.value = restored
+            }
+        }
+    }
+
+    private fun persist(map: Map<String, DownloadTaskState>) {
+        val ctx = appContext ?: return
+        runCatching {
+            val arr = org.json.JSONArray()
+            for (s in map.values) {
+                arr.put(
+                    org.json.JSONObject()
+                        .put("itemId", s.itemId)
+                        .put("title", s.title)
+                        .put("url", s.url)
+                        .put("status", s.status.name)
+                        .put("downloadedBytes", s.downloadedBytes)
+                        .put("totalBytes", s.totalBytes)
+                        .put("localPath", s.localPath ?: "")
+                )
+            }
+            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(PREFS_KEY, arr.toString())
+                .apply()
+        }
+    }
+
     private fun updateState(state: DownloadTaskState) {
         if (state.status == DownloadStatus.DOWNLOADING && pauseFlags[state.itemId]?.get() == true) {
             return
         }
-        _downloads.update { it + (state.itemId to state) }
+        _downloads.update {
+            val next = it + (state.itemId to state)
+            persist(next)
+            next
+        }
     }
 
     /** Returns the resulting status message for UI feedback, or null if debounced/ignored. */
     fun startOrToggle(context: Context, itemId: String, title: String, url: String): String? {
+        appContext = context.applicationContext
         val now = System.currentTimeMillis()
         val last = lastTapMs[itemId] ?: 0L
         if (now - last < 650L) return null
@@ -201,7 +268,43 @@ object ParallelDownloader {
         ) + app.mapIndexed { i, d -> Triple("app$i", if (i == 0) "App storage (private)" else "SD card (app folder)", d) }
     }
 
+    /** Converts a persisted SAF OpenDocumentTree URI to a filesystem directory when possible. */
+    fun resolveFolderUri(uriString: String): File? {
+        if (uriString.isBlank()) return null
+        return runCatching {
+            val uri = android.net.Uri.parse(uriString)
+            val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
+            val parts = docId.split(":", limit = 2)
+            val volume = parts.getOrNull(0).orEmpty()
+            val relPath = parts.getOrNull(1).orEmpty().trim('/')
+            val base = if (volume.equals("primary", ignoreCase = true)) {
+                android.os.Environment.getExternalStorageDirectory()
+            } else {
+                File("/storage/$volume")
+            }
+            if (relPath.isEmpty()) base else File(base, relPath)
+        }.getOrNull()
+    }
+
+    /** Human-readable label for a SAF tree URI (e.g. "Movies/AppleTV"). */
+    fun formatFolderLabel(uriString: String): String {
+        if (uriString.isBlank()) return "Downloads/Apple TV"
+        return runCatching {
+            val uri = android.net.Uri.parse(uriString)
+            val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
+            val relPath = docId.substringAfter(":", docId).trim('/')
+            if (relPath.isEmpty()) "Internal Storage" else relPath
+        }.getOrDefault("Custom Folder")
+    }
+
     fun getDownloadDir(context: Context): File {
+        val customUri = SettingsStore.customFolderUri(context)
+        if (customUri.isNotBlank()) {
+            val customDir = resolveFolderUri(customUri)
+            if (customDir != null && (customDir.exists() || customDir.mkdirs())) {
+                return customDir
+            }
+        }
         val all = locations(context)
         val chosen = all.firstOrNull { it.first == SettingsStore.location(context) }?.third
         if (chosen != null && (chosen.exists() || chosen.mkdirs())) return chosen
@@ -218,7 +321,12 @@ object ParallelDownloader {
         activeJobs.remove(itemId)?.cancel()
         pauseFlags.remove(itemId)
         val task = _downloads.value[itemId]
-        _downloads.update { it - itemId }
+        appContext = context.applicationContext
+        _downloads.update {
+            val next = it - itemId
+            persist(next)
+            next
+        }
         runCatching {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(itemId.hashCode())
