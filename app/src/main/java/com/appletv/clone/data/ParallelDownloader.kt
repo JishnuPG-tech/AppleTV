@@ -290,6 +290,12 @@ object ParallelDownloader {
                         connectTimeout = 15_000
                         readTimeout = 30_000
                     }
+                    if (startOffset > 0L) {
+                        val cr = conn.getHeaderField("Content-Range").orEmpty()
+                        if (conn.responseCode != HttpURLConnection.HTTP_PARTIAL || !cr.startsWith("bytes $startOffset-")) {
+                            startOffset = 0L
+                        }
+                    }
 
                     conn.inputStream.use { input ->
                         val buffer = ByteArray(CHUNK_SIZE.toInt())

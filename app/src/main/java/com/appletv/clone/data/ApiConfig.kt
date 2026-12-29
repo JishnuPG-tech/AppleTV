@@ -22,7 +22,9 @@ class ApiConfig(context: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-    }.getOrElse { prefs }
+    }.getOrElse { err ->
+        throw IllegalStateException("EncryptedSharedPreferences initialization failed", err)
+    }
 
     var baseUrl: String
         get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL)?.trimEnd('/').orEmpty()
