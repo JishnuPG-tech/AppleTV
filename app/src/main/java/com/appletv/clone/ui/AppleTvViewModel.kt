@@ -323,8 +323,8 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             }
             _uiState.update {
                 it.copy(
-                    catalog = result.items,
-                    heroIndex = 0,
+                    catalog = if (result.isLive) result.items else it.catalog,
+                    heroIndex = if (result.isLive) 0 else it.heroIndex,
                     isSyncing = false,
                     isInitialLoading = false,
                     isServerLive = result.isLive,

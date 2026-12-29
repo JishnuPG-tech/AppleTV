@@ -59,8 +59,8 @@ class CatalogRepository(private val config: ApiConfig) {
             if (code !in 200..299) {
                 conn.disconnect()
                 return@withContext SyncResult(
-                    items = SampleCatalog,
-                    statusMessage = "Server returned HTTP $code — showing demo catalog",
+                    items = emptyList(),
+                    statusMessage = "Server returned HTTP $code",
                     isLive = false,
                 )
             }
@@ -70,8 +70,8 @@ class CatalogRepository(private val config: ApiConfig) {
             val parsed = parseCatalogJson(body)
             if (parsed.isEmpty()) {
                 SyncResult(
-                    items = SampleCatalog,
-                    statusMessage = "Server catalog empty — showing demo catalog",
+                    items = emptyList(),
+                    statusMessage = "Server catalog is empty",
                     isLive = false,
                 )
             } else {
@@ -83,8 +83,8 @@ class CatalogRepository(private val config: ApiConfig) {
             }
         } catch (e: Exception) {
             SyncResult(
-                items = SampleCatalog,
-                statusMessage = "Offline / unreachable (${e.javaClass.simpleName}) — showing demo catalog",
+                items = emptyList(),
+                statusMessage = "Offline / unreachable (${e.javaClass.simpleName})",
                 isLive = false,
             )
         }
