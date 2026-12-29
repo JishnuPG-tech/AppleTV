@@ -288,6 +288,14 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                         onClose = viewModel::closePlayer,
                         onTogglePlay = viewModel::togglePlayPause,
                         onSeek = viewModel::seekTo,
+                        onSaveProgress = { pos, dur ->
+                            viewModel.saveProgressToServer(
+                                itemId = currentPlayerItem.id,
+                                episodeNumber = state.playerEpisode?.number ?: 0,
+                                positionMs = pos,
+                                durationMs = dur,
+                            )
+                        },
                     )
                 }
             }

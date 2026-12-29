@@ -91,6 +91,7 @@ internal fun PlayerOverlay(
     onClose: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: (Float) -> Unit,
+    onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     if (!streamUrl.isNullOrBlank()) {
@@ -100,6 +101,15 @@ internal fun PlayerOverlay(
         var playerPlaying by remember(streamUrl) { mutableStateOf(true) }
         var positionMs by remember(streamUrl) { mutableLongStateOf(0L) }
         var durationMs by remember(streamUrl) { mutableLongStateOf(0L) }
+        val latestPos by rememberUpdatedState(positionMs)
+        val latestDur by rememberUpdatedState(durationMs)
+        DisposableEffect(streamUrl) {
+            onDispose {
+                if (latestDur > 0L) {
+                    onSaveProgress(latestPos, latestDur)
+                }
+            }
+        }
         var activeTab by remember(streamUrl) { mutableStateOf<String?>(null) } // "info" | "insight" | "continue"
         var showShareMenu by remember(streamUrl) { mutableStateOf(false) }
         var showSubsMenu by remember(streamUrl) { mutableStateOf(false) }
