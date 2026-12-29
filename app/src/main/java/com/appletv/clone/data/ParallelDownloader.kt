@@ -175,10 +175,10 @@ object ParallelDownloader {
     }
 
     fun localFileUri(context: Context, itemId: String): String? {
-        val dir = getDownloadDir(context)
         val task = _downloads.value[itemId]
         val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
         val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val dir = findDir(context, safeName)
         val completed = File(dir, "$safeName.mkv")
         if (completed.exists() && completed.length() > 0L) {
             return android.net.Uri.fromFile(completed).toString()
@@ -222,10 +222,11 @@ object ParallelDownloader {
         runCatching {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(itemId.hashCode())
-            val dir = getDownloadDir(context)
             val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
             val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val dir = findDir(context, safeName)
             File(dir, "$safeName.part").delete()
+            File(dir, "$safeName.pos").delete()
             File(dir, "$safeName.pos").delete()
             File(dir, "$safeName.mkv").delete()
             val oldDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
@@ -340,9 +341,11 @@ object ParallelDownloader {
                     conn.disconnect()
                 }
 
-                if (!paused.get() && (totalSize == 0L || doneBytes.get() >= totalSize)) {
+                if (!paused.get() && totalSize > 0L && doneBytes.get() >= totalSize) {
                     if (finalFile.exists()) finalFile.delete()
-                    partFile.renameTo(finalFile)
+                    if (!partFile.renameTo(finalFile) && !finalFile.exists()) {
+                        error("Failed to finalize downloaded file")
+                    }
                     metaFile.delete()
                     runCatching {
                         android.media.MediaScannerConnection.scanFile(
