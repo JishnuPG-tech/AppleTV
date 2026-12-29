@@ -271,8 +271,10 @@ internal fun PlayerOverlay(
                             .setUri(streamUrl)
                             .build()
                     )
-                    prepare()
-                    playWhenReady = true
+                    if (!useVlc) {
+                        prepare()
+                        playWhenReady = true
+                    }
                 }
         }
         val progressEntries by com.appletv.clone.data.WatchProgressStore.entries.collectAsState()
