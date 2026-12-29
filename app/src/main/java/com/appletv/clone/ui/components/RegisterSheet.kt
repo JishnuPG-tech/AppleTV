@@ -94,7 +94,7 @@ fun RegisterSheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Schedule,
+                        imageVector = Icons.Filled.Info,
                         contentDescription = "Pending approval",
                         tint = Color(0xFF0A84FF),
                         modifier = Modifier.size(64.dp),
