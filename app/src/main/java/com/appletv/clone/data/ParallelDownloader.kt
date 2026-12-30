@@ -317,6 +317,40 @@ object ParallelDownloader {
         notifyProgress(context.applicationContext, next)
     }
 
+    private fun isValidVideoHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < 12L) return false
+        return runCatching {
+            val header = ByteArray(12)
+            file.inputStream().use { it.read(header) }
+            val isEbml = header[0] == 0x1A.toByte() && header[1] == 0x45.toByte() &&
+                header[2] == 0xDF.toByte() && header[3] == 0xA3.toByte() // MKV / WebM
+            val isFtyp = header[4] == 'f'.code.toByte() && header[5] == 't'.code.toByte() &&
+                header[6] == 'y'.code.toByte() && header[7] == 'p'.code.toByte() // MP4 / M4V / MOV
+            val isAvi = header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
+                header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() // AVI
+            isEbml || isFtyp || isAvi
+        }.getOrDefault(true)
+    }
+
+    fun freeStorageLabel(context: Context): String {
+        val bytes = getDownloadDir(context).usableSpace
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        return if (gb >= 1.0) String.format(java.util.Locale.US, "%.1f GB free", gb)
+        else String.format(java.util.Locale.US, "%.0f MB free", bytes / (1024.0 * 1024.0))
+    }
+
+    fun pauseAll(context: Context) {
+        _downloads.value.values
+            .filter { it.status == DownloadStatus.DOWNLOADING }
+            .forEach { startOrToggle(context, it.itemId, it.title, it.url) }
+    }
+
+    fun resumeAll(context: Context) {
+        _downloads.value.values
+            .filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
+            .forEach { startOrToggle(context, it.itemId, it.title, it.url) }
+    }
+
     private fun containerExt(url: String, title: String): String {
         val t = title.lowercase()
         val u = url.substringBefore('?').lowercase()
@@ -709,6 +743,9 @@ object ParallelDownloader {
                 }
 
                 if (!paused.get() && totalSize > 0L && doneBytes.get() >= totalSize) {
+                    if (!isValidVideoHeader(partFile)) {
+                        error("Downloaded file failed video integrity check")
+                    }
                     if (finalFile.exists()) finalFile.delete()
                     if (!partFile.renameTo(finalFile) && !finalFile.exists()) {
                         error("Failed to finalize downloaded file")
