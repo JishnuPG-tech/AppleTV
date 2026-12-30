@@ -37,7 +37,7 @@ internal fun OriginalsScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
         }
     }
     LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
-        item { ScreenHeader("Apple TV+", vm::openProfile) }
+        item { ScreenHeader("Vuro+", vm::openProfile) }
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
