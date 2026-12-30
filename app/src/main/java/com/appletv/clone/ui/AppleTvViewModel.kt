@@ -351,7 +351,6 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
                 syncFromServer()
-                fetchProgressFromServer()
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                     com.appletv.clone.nativebridge.LocalStreamEngine.provisionAndStart(
                         apiConfig.baseUrl,
