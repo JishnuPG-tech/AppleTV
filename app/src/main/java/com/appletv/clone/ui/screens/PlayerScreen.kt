@@ -789,9 +789,9 @@ internal fun PlayerOverlay(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .navigationBarsPadding()
-                            .padding(end = 18.dp, bottom = 72.dp)
-                            .width(230.dp)
-                            .heightIn(max = 260.dp)
+                            .padding(end = 18.dp, bottom = 68.dp)
+                            .width(240.dp)
+                            .heightIn(max = 210.dp)
                             .verticalScroll(rememberScrollState())
                             .clip(RoundedCornerShape(22.dp))
                             .background(Color.Black.copy(alpha = 0.68f))
@@ -913,11 +913,11 @@ internal fun PlayerOverlay(
                 if (showQualityMenu) {
                     Column(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
+                            .align(Alignment.BottomStart)
                             .navigationBarsPadding()
-                            .padding(end = 136.dp, bottom = 140.dp)
-                            .width(200.dp)
-                            .heightIn(max = 240.dp)
+                            .padding(start = 18.dp, bottom = 68.dp)
+                            .width(210.dp)
+                            .heightIn(max = 210.dp)
                             .verticalScroll(rememberScrollState())
                             .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF1F1F22).copy(alpha = 0.95f))
