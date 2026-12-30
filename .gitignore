@@ -8,3 +8,8 @@ captures/
 .DS_Store
 *.apk
 *.aab
+
+# Local release signing (never commit)
+keystore.properties
+*.jks
+*.keystore
