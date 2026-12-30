@@ -611,6 +611,13 @@ object ParallelDownloader {
                                                     val now = System.currentTimeMillis()
                                                     synchronized(progressLock) {
                                                         if (now - lastSpeedTs >= 350L) {
+                                                            var cOff = startOffset
+                                                            for (s in 0 until segCount) {
+                                                                val sp = segPositions.get(s)
+                                                                if (sp > segEnds[s]) cOff = sp
+                                                                else { cOff = sp.coerceAtLeast(cOff); break }
+                                                            }
+                                                            runCatching { metaFile.writeText(cOff.toString()) }
                                                             val dt = (now - lastSpeedTs).coerceAtLeast(1L) / 1000.0
                                                             val speed = ((cur - lastSpeedBytes) / dt).toLong().coerceAtLeast(0L)
                                                             val eta = if (speed > 0L && totalSize > cur) (totalSize - cur) / speed else 0L
