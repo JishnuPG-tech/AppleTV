@@ -94,6 +94,12 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
         }
         if (apiConfig.authToken.isNotBlank()) {
             fetchProgressFromServer()
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.appletv.clone.nativebridge.LocalStreamEngine.provisionAndStart(
+                    apiConfig.baseUrl,
+                    apiConfig.authToken,
+                )
+            }
         }
         viewModelScope.launch {
             refreshUpcoming()

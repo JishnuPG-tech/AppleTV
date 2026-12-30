@@ -110,6 +110,9 @@ class ApiConfig(context: Context) {
     fun loginUrl(): String = "$baseUrl/tg-stream/auth/login"
     fun registerUrl(): String = "$baseUrl/tg-stream/auth/register"
     fun streamUrl(chatId: Long, messageId: Long): String {
+        if (com.appletv.clone.nativebridge.LocalStreamEngine.isRunning()) {
+            return com.appletv.clone.nativebridge.LocalStreamEngine.localStreamUrl(chatId, messageId)
+        }
         val base = "$baseUrl/tg-stream/stream/$chatId/$messageId/video.mp4"
         val tok = authToken.trim()
         return if (tok.isNotEmpty()) "$base?token=${java.net.URLEncoder.encode(tok, "UTF-8")}" else base
