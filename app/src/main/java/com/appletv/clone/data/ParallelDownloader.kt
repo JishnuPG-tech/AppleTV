@@ -500,7 +500,6 @@ object ParallelDownloader {
                                 attempt = 0
                                 raf.write(buffer, 0, read)
                                 val cur = doneBytes.addAndGet(read.toLong())
-                                startOffset = cur
 
                                 val now = System.currentTimeMillis()
                                 if (now - lastSpeedTs >= 350L) {
