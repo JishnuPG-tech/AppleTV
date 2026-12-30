@@ -124,6 +124,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -300,6 +301,21 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                         state.catalog.mapNotNull { it.posterUrl?.takeIf(String::isNotBlank) }.shuffled()
                     }
                     if (catalogPosters.size >= 3) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        // Always paint bundled Vuro mosaic immediately so screen is never blank while remote posters load
+                        Image(
+                            painter = painterResource(R.drawable.vuro_welcome_mosaic),
+                            contentDescription = "Vuro Featured Mosaic",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    rotationZ = -10f
+                                    scaleX = driftScale + 0.22f
+                                    scaleY = driftScale + 0.22f
+                                    translationX = driftX
+                                },
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -318,8 +334,16 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 ) {
                                     repeat(4) { row ->
                                         val url = catalogPosters[(col * 4 + row) % catalogPosters.size]
+                                        val req = remember(url) {
+                                            coil.request.ImageRequest.Builder(context)
+                                                .data(url)
+                                                .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                                                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                                                .crossfade(true)
+                                                .build()
+                                        }
                                         AsyncImage(
-                                            model = url,
+                                            model = req,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
@@ -333,14 +357,15 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                         }
                     } else {
                         Image(
-                            painter = painterResource(R.drawable.starting_mosaic),
-                            contentDescription = "Apple TV+ Featured Mosaic",
+                            painter = painterResource(R.drawable.vuro_welcome_mosaic),
+                            contentDescription = "Vuro Featured Mosaic",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = driftScale
-                                    scaleY = driftScale
+                                    rotationZ = -10f
+                                    scaleX = driftScale + 0.22f
+                                    scaleY = driftScale + 0.22f
                                     translationX = driftX
                                 },
                         )
@@ -367,7 +392,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // Top bar: rounded tv box + centered Apple TV+ (no top-right Sign in button)
+                        // Top bar: rounded black box with white Vuro logo + centered Vuro text
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -381,25 +406,18 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.apple_tv_logo),
-                                    contentDescription = "Apple TV",
+                                    painter = painterResource(R.drawable.ic_logo_mini),
+                                    contentDescription = "Vuro",
                                     tint = Color.White,
-                                    modifier = Modifier.size(26.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
-                            Text("Apple TV+", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                            Text("Vuro", color = Color.White, style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.size(34.dp))
                         }
 
-                        // Left-aligned Apple TV logo above mosaic
-                        Box(modifier = Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.CenterStart) {
-                            Icon(
-                                painter = painterResource(R.drawable.apple_tv_logo),
-                                contentDescription = "Apple TV+",
-                                tint = Color.White,
-                                modifier = Modifier.size(92.dp),
-                            )
-                        }
+                        // Spacer where center logo used to be
+                        Spacer(Modifier.weight(1f))
 
                         // Bottom-left offer copy + #D9D9D9 rounded button
                         Column(modifier = Modifier.padding(bottom = 26.dp)) {
