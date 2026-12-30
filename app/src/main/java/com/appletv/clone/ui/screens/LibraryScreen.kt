@@ -76,7 +76,22 @@ private fun fmtLeft(task: DownloadTaskState): String {
 
 private fun matchMedia(key: String, catalog: List<MediaItem>): MediaItem? {
     val baseId = key.substringBefore("_s")
-    return catalog.firstOrNull { it.id == key } ?: catalog.firstOrNull { it.id == baseId }
+    catalog.firstOrNull { it.id == key }?.let { return it }
+    catalog.firstOrNull { it.id == baseId }?.let { return it }
+    if (key.startsWith("disk_")) {
+        val msgId = key.substringAfterLast('_')
+        if (msgId.all { it.isDigit() } && msgId.isNotEmpty()) {
+            val token = "/$msgId/"
+            catalog.firstOrNull { m ->
+                (m.streamUrl?.contains(token) == true) ||
+                    m.variants.any { it.streamUrl.contains(token) } ||
+                    m.episodes.any { it.streamUrl?.contains(token) == true || it.variants.any { v -> v.streamUrl.contains(token) } }
+            }?.let { return it }
+        }
+        val cleanKey = key.removePrefix("disk_").replace('_', ' ').lowercase().trim()
+        return catalog.firstOrNull { m -> cleanKey.startsWith(m.title.lowercase().trim()) }
+    }
+    return null
 }
 
 /**
@@ -212,7 +227,19 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                             LDownloadCard(
                                 task = task,
                                 media = media,
-                                onToggle = { ParallelDownloader.startOrToggle(context, task.itemId, task.title, task.url) },
+                                onToggle = {
+                                    val resolvedUrl = task.url.ifBlank {
+                                        val msgId = task.itemId.substringAfterLast('_')
+                                        val token = "/$msgId/"
+                                        media?.variants?.firstOrNull { it.streamUrl.contains(token) }?.streamUrl
+                                            ?: media?.episodes?.flatMap { it.variants }?.firstOrNull { it.streamUrl.contains(token) }?.streamUrl
+                                            ?: media?.streamUrl
+                                            ?: ""
+                                    }
+                                    if (resolvedUrl.isNotBlank()) {
+                                        ParallelDownloader.startOrToggle(context, task.itemId, media?.title ?: task.title, resolvedUrl)
+                                    }
+                                },
                                 onRemove = { pendingCancelTask = task },
                                 onPlay = { media?.let(vm::openDetail) },
                             )
@@ -224,7 +251,19 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                             LDownloadCard(
                                 task = task,
                                 media = media,
-                                onToggle = { ParallelDownloader.startOrToggle(context, task.itemId, task.title, task.url) },
+                                onToggle = {
+                                    val resolvedUrl = task.url.ifBlank {
+                                        val msgId = task.itemId.substringAfterLast('_')
+                                        val token = "/$msgId/"
+                                        media?.variants?.firstOrNull { it.streamUrl.contains(token) }?.streamUrl
+                                            ?: media?.episodes?.flatMap { it.variants }?.firstOrNull { it.streamUrl.contains(token) }?.streamUrl
+                                            ?: media?.streamUrl
+                                            ?: ""
+                                    }
+                                    if (resolvedUrl.isNotBlank()) {
+                                        ParallelDownloader.startOrToggle(context, task.itemId, media?.title ?: task.title, resolvedUrl)
+                                    }
+                                },
                                 onRemove = { pendingCancelTask = task },
                                 onPlay = {
                                     val localUri = ParallelDownloader.localFileUri(context, task.itemId)

@@ -84,4 +84,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        com.appletv.clone.data.ParallelDownloader.restore(this)
+    }
 }
