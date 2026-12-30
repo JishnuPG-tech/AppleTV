@@ -919,7 +919,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             tint = Color.White,
                             modifier = Modifier.size(32.dp),
                         )
-                        Text("Apple TV+", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        Text("Vuro", color = Color.White, style = MaterialTheme.typography.titleLarge)
                         Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                     }
 
@@ -1071,7 +1071,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             tint = Color.White,
                             modifier = Modifier.size(32.dp),
                         )
-                        Text("Apple TV+", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        Text("Vuro", color = Color.White, style = MaterialTheme.typography.titleLarge)
                         Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                     }
                     Spacer(Modifier.height(28.dp))

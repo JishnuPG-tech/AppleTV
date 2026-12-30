@@ -370,7 +370,7 @@ internal fun SettingsScreen(
                     title = "About",
                     onBack = { currentPage = SettingsPage.Root },
                     sections = listOf(
-                        "App" to "Apple TV v$appVersion",
+                        "App" to "Vuro v$appVersion",
                         "Engine" to "Embedded Rust MTProto + Render fallback",
                         "Player" to "Media3 ExoPlayer & LibVLC Native",
                     ),
@@ -619,7 +619,7 @@ private fun AccountHeaderCard(
     photo: String,
     onClick: () -> Unit,
 ) {
-    val displayName = name.ifBlank { "Apple TV User" }
+    val displayName = name.ifBlank { "Vuro User" }
     val displayEmail = email.ifBlank { "Tap to edit profile" }
     val initials = remember(displayName) {
         displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)

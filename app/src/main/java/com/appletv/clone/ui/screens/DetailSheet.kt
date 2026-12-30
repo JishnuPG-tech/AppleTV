@@ -571,7 +571,7 @@ internal fun DetailSheetContent(
                                                             type = "text/plain"
                                                             putExtra(
                                                                 android.content.Intent.EXTRA_TEXT,
-                                                                "Watch ${item.title} — S${ep.season}E${ep.number}: ${ep.title} on Apple TV",
+                                                                "Watch ${item.title} — S${ep.season}E${ep.number}: ${ep.title} on Vuro",
                                                             )
                                                         }
                                                         menuCtx.startActivity(android.content.Intent.createChooser(send, "Share Episode"))
@@ -586,7 +586,7 @@ internal fun DetailSheetContent(
                                                             type = "text/plain"
                                                             putExtra(
                                                                 android.content.Intent.EXTRA_TEXT,
-                                                                "Watch ${item.title} on Apple TV",
+                                                                "Watch ${item.title} on Vuro",
                                                             )
                                                         }
                                                         menuCtx.startActivity(android.content.Intent.createChooser(send, "Share Show"))
