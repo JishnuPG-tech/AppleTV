@@ -548,13 +548,6 @@ private fun RootSettingsContent(
         item(key = "notifications") {
             SettingsSection(title = "NOTIFICATIONS") {
                 SettingsToggleRow(
-                    icon = Icons.Outlined.Notifications,
-                    title = "New Releases",
-                    checked = notifReleases,
-                    onCheckedChange = onNotifReleasesChange,
-                )
-                InsetDivider()
-                SettingsToggleRow(
                     icon = Icons.Outlined.NotificationsActive,
                     title = "Reminders",
                     checked = notifReminders,
