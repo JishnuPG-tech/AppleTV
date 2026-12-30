@@ -317,6 +317,18 @@ object ParallelDownloader {
         notifyProgress(context.applicationContext, next)
     }
 
+    private fun containerExt(url: String, title: String): String {
+        val t = title.lowercase()
+        val u = url.substringBefore('?').lowercase()
+        return when {
+            t.endsWith(".mp4") || t.endsWith(".m4v") || (u.endsWith(".mp4") && !t.endsWith(".mkv")) -> "mp4"
+            t.endsWith(".webm") || u.endsWith(".webm") -> "webm"
+            t.endsWith(".avi") || u.endsWith(".avi") -> "avi"
+            t.endsWith(".mov") || u.endsWith(".mov") -> "mov"
+            else -> "mkv"
+        }
+    }
+
     private fun variantFileStem(itemId: String, title: String, url: String): String {
         val cleanTitle = title.replace(Regex("[^a-zA-Z0-9 _-]"), "_").trim()
         val base = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -460,7 +472,8 @@ object ParallelDownloader {
                 val safeName = variantFileStem(itemId, title, url)
                 val partFile = File(dir, "$safeName.part")
                 val metaFile = File(dir, "$safeName.pos")
-                val finalFile = File(dir, "$safeName.mkv")
+                val ext = containerExt(url, title)
+                val finalFile = File(dir, "$safeName.$ext")
 
                 val activeToken = ApiConfig(context).authToken
                 val freshUrl = if (activeToken.isNotBlank() && url.contains("token=")) {
