@@ -444,7 +444,88 @@ object ParallelDownloader {
                 var lastSpeedTs = System.currentTimeMillis()
                 var lastSpeedBytes = startOffset
 
-                RandomAccessFile(partFile, "rw").use { raf ->
+                // Fast path: 4 concurrent HTTP 206 byte-range workers via lock-free FileChannel.write(buf, pos)
+                val segCount = 4
+                val useParallel = totalSize >= 4L * 1024L * 1024L && (totalSize - startOffset) >= 2L * 1024L * 1024L
+                if (useParallel) {
+                    val remaining = totalSize - startOffset
+                    val segSize = (remaining + segCount - 1L) / segCount
+                    val progressLock = Any()
+                    RandomAccessFile(partFile, "rw").use { raf ->
+                        if (raf.length() != totalSize) raf.setLength(totalSize)
+                        val channel = raf.channel
+                        val requestUrlBase = if (activeToken.isNotBlank() && freshUrl.contains("token=")) {
+                            freshUrl.replace(Regex("([?&]token=)[^&]*")) { it.groupValues[1] + java.net.URLEncoder.encode(activeToken, "UTF-8") }
+                        } else freshUrl
+                        kotlinx.coroutines.coroutineScope {
+                            (0 until segCount).map { segIdx ->
+                                val segStart = startOffset + segIdx * segSize
+                                val segEnd = (segStart + segSize - 1L).coerceAtMost(totalSize - 1L)
+                                launch(Dispatchers.IO) {
+                                    var pos = segStart
+                                    var attempts = 0
+                                    val buf = ByteArray(CHUNK_SIZE.toInt())
+                                    while (pos <= segEnd && !paused.get() && isActive) {
+                                        var segConn: HttpURLConnection? = null
+                                        try {
+                                            segConn = (URL(requestUrlBase).openConnection() as HttpURLConnection).apply {
+                                                instanceFollowRedirects = true
+                                                setRequestProperty("Range", "bytes=$pos-$segEnd")
+                                                setRequestProperty("Accept-Encoding", "identity")
+                                                setRequestProperty("Connection", "close")
+                                                connectTimeout = 15_000
+                                                readTimeout = 25_000
+                                            }
+                                            if (segConn.responseCode != HttpURLConnection.HTTP_PARTIAL) {
+                                                throw java.io.IOException("Expected 206, got ${segConn.responseCode}")
+                                            }
+                                            segConn.inputStream.use { input ->
+                                                while (pos <= segEnd && !paused.get() && isActive) {
+                                                    val toRead = buf.size.coerceAtMost((segEnd - pos + 1L).toInt())
+                                                    val read = input.read(buf, 0, toRead)
+                                                    if (read <= 0) break
+                                                    attempts = 0
+                                                    channel.write(java.nio.ByteBuffer.wrap(buf, 0, read), pos)
+                                                    pos += read
+                                                    val cur = doneBytes.addAndGet(read.toLong())
+                                                    val now = System.currentTimeMillis()
+                                                    synchronized(progressLock) {
+                                                        if (now - lastSpeedTs >= 350L) {
+                                                            val dt = (now - lastSpeedTs).coerceAtLeast(1L) / 1000.0
+                                                            val speed = ((cur - lastSpeedBytes) / dt).toLong().coerceAtLeast(0L)
+                                                            val eta = if (speed > 0L && totalSize > cur) (totalSize - cur) / speed else 0L
+                                                            lastSpeedTs = now
+                                                            lastSpeedBytes = cur
+                                                            val st = DownloadTaskState(
+                                                                itemId = itemId,
+                                                                title = title,
+                                                                url = url,
+                                                                status = DownloadStatus.DOWNLOADING,
+                                                                downloadedBytes = cur,
+                                                                totalBytes = totalSize,
+                                                                speedBytesPerSec = speed,
+                                                                etaSeconds = eta,
+                                                            )
+                                                            updateState(st)
+                                                            notifyProgress(context, st)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        } catch (_: Exception) {
+                                            attempts++
+                                            if (paused.get() || !isActive || attempts >= 8) break
+                                            delay((1_000L * attempts).coerceAtMost(5_000L))
+                                        } finally {
+                                            runCatching { segConn?.disconnect() }
+                                        }
+                                    }
+                                }
+                            }.forEach { it.join() }
+                        }
+                    }
+                    metaFile.writeText(doneBytes.get().toString())
+                } else RandomAccessFile(partFile, "rw").use { raf ->
                     if (totalSize > 0L && raf.length() != totalSize) {
                         raf.setLength(totalSize)
                     }
