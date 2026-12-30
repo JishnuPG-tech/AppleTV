@@ -350,6 +350,14 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                         profilePhotoUri = apiConfig.profilePhotoUri,
                     )
                 }
+                syncFromServer()
+                fetchProgressFromServer()
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    com.appletv.clone.nativebridge.LocalStreamEngine.provisionAndStart(
+                        apiConfig.baseUrl,
+                        apiConfig.authToken,
+                    )
+                }
                 ProgressSync.pull(getApplication())
                 onSuccess()
             } else {
