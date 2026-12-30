@@ -148,7 +148,7 @@ fun RegisterSheet(
                 }
 
                 Text(
-                    "Create Apple Account",
+                    "Create Vuro Account",
                     color = Color.White,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
@@ -231,7 +231,8 @@ fun RegisterSheet(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it; errorMsg = null },
-                    label = { Text("Password (min 6 characters)") },
+                    label = { Text("Password", maxLines = 1) },
+                    placeholder = { Text("Min 6 characters", color = Color.White.copy(alpha = 0.4f)) },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {

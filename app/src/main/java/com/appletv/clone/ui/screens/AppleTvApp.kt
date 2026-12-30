@@ -493,7 +493,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Apple Account",
+                                "Vuro Account",
                                 color = Color.White,
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
@@ -501,7 +501,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Sign in with an email or phone number to use App Store, Apple TV, and other Apple services.",
+                                "Sign in with an email to use Vuro.",
                                 color = Color(0xFFA6A6AC),
                                 fontSize = 18.sp,
                                 lineHeight = 23.sp,
@@ -525,15 +525,6 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             )
                         }
                         Column {
-                            Icon(Icons.Filled.Groups, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(30.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Your Apple Account information is used to enable Apple services when you sign in, including syncing watch progress and your watchlist.",
-                                color = Color(0xFF8E8E93),
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
-                            )
-                            Text("See how your data is managed...", color = Color(0xFF0A84FF), fontSize = 11.5.sp)
                             Spacer(Modifier.height(18.dp))
                             val isEmailValid = android.util.Patterns.EMAIL_ADDRESS
                                 .matcher(signInEmail.trim())
@@ -636,7 +627,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Apple Account",
+                                "Vuro Account",
                                 color = Color.White,
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
@@ -644,7 +635,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Sign in with an email or phone number to use App Store, Apple TV, and other Apple services.",
+                                "Sign in with an email to use Vuro.",
                                 color = Color(0xFFA6A6AC),
                                 fontSize = 18.sp,
                                 lineHeight = 23.sp,
