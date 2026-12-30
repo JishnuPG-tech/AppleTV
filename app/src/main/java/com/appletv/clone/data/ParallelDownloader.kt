@@ -160,18 +160,18 @@ object ParallelDownloader {
     fun restore(context: Context) {
         val ctx = context.applicationContext
         appContext = ctx
+        val restored = LinkedHashMap<String, DownloadTaskState>()
         val raw = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(PREFS_KEY, null) ?: return
-        runCatching {
+            .getString(PREFS_KEY, null)
+        if (!raw.isNullOrBlank()) runCatching {
             val arr = org.json.JSONArray(raw)
-            val restored = LinkedHashMap<String, DownloadTaskState>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val id = o.optString("itemId")
                 if (id.isBlank()) continue
                 val rawStatus = runCatching { DownloadStatus.valueOf(o.optString("status")) }
                     .getOrDefault(DownloadStatus.PAUSED)
-                val finalStatus = rawStatus
+                val finalStatus = if (rawStatus == DownloadStatus.DOWNLOADING) DownloadStatus.PAUSED else rawStatus
                 val localPath = o.optString("localPath").takeIf { it.isNotBlank() }
                 if (finalStatus == DownloadStatus.COMPLETED && (localPath == null || !File(localPath).exists())) {
                     continue
@@ -186,9 +186,56 @@ object ParallelDownloader {
                     localPath = localPath,
                 )
             }
-            if (restored.isNotEmpty()) {
-                _downloads.value = restored
+        }
+        // Auto-discover completed (.mkv) and paused (.part/.pos) downloads surviving uninstall/clear data
+        runCatching {
+            val knownPaths = restored.values.mapNotNull { it.localPath }.toMutableSet()
+            val knownNames = restored.values.map { it.title.replace(Regex("[^a-zA-Z0-9 _-]"), "_").trim().lowercase() }.toMutableSet()
+            for ((_, _, dir) in locations(ctx)) {
+                val files = dir.listFiles() ?: continue
+                for (f in files) {
+                    when (f.extension.lowercase()) {
+                        "mkv" -> {
+                            val key = f.nameWithoutExtension.lowercase()
+                            if (f.absolutePath in knownPaths || key in knownNames || f.length() <= 0L) continue
+                            val id = "disk_${f.nameWithoutExtension}"
+                            restored[id] = DownloadTaskState(
+                                itemId = id,
+                                title = f.nameWithoutExtension.replace('_', ' '),
+                                url = "",
+                                status = DownloadStatus.COMPLETED,
+                                downloadedBytes = f.length(),
+                                totalBytes = f.length(),
+                                localPath = f.absolutePath,
+                            )
+                            knownPaths.add(f.absolutePath)
+                            knownNames.add(key)
+                        }
+                        "part" -> {
+                            val key = f.nameWithoutExtension.lowercase()
+                            if (f.absolutePath in knownPaths || key in knownNames) continue
+                            val posFile = File(dir, "${f.nameWithoutExtension}.pos")
+                            val savedPos = if (posFile.exists()) posFile.readText().trim().toLongOrNull() ?: 0L else 0L
+                            val id = "disk_${f.nameWithoutExtension}"
+                            restored[id] = DownloadTaskState(
+                                itemId = id,
+                                title = f.nameWithoutExtension.replace('_', ' '),
+                                url = "",
+                                status = DownloadStatus.PAUSED,
+                                downloadedBytes = savedPos.coerceAtMost(f.length()),
+                                totalBytes = f.length(),
+                                localPath = f.absolutePath,
+                            )
+                            knownPaths.add(f.absolutePath)
+                            knownNames.add(key)
+                        }
+                    }
+                }
             }
+        }
+        if (restored.isNotEmpty()) {
+            _downloads.value = restored
+            persist(restored)
         }
     }
 
