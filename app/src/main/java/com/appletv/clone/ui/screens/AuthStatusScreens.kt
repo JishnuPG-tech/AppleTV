@@ -18,10 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 
 private val Muted = Color(0xFF98989F)
 private val Panel = Color(0xFF161618)
@@ -30,7 +32,7 @@ private val Amber = Color(0xFFFF9F0A)
 private val Red = Color(0xFFFF453A)
 
 @Composable
-fun SignedInScreen(name: String, email: String, onContinue: () -> Unit, onSwitch: () -> Unit) {
+fun SignedInScreen(name: String, email: String, photoUrl: String = "", onContinue: () -> Unit, onSwitch: () -> Unit) {
     StatusLayout(
         icon = Icons.Filled.Check, tint = Green,
         title = "You’re signed in", message = "Welcome back. Your account is ready.",
@@ -39,7 +41,16 @@ fun SignedInScreen(name: String, email: String, onContinue: () -> Unit, onSwitch
     ) {
         Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF2C2C2E)), contentAlignment = Alignment.Center) {
-                Text(name.take(1).uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                if (photoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = photoUrl,
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(name.take(1).uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column {

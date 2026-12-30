@@ -783,6 +783,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 SignedInScreen(
                     name = state.profileName,
                     email = state.userEmail,
+                    photoUrl = state.profilePhotoUri,
                     onContinue = {
                         viewModel.completeOnboarding(state.userEmail, state.profileName)
                         onboardingStep = 7
