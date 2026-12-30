@@ -171,7 +171,7 @@ object ParallelDownloader {
                 if (id.isBlank()) continue
                 val rawStatus = runCatching { DownloadStatus.valueOf(o.optString("status")) }
                     .getOrDefault(DownloadStatus.PAUSED)
-                val finalStatus = if (rawStatus == DownloadStatus.DOWNLOADING) DownloadStatus.PAUSED else rawStatus
+                val finalStatus = rawStatus
                 val localPath = o.optString("localPath").takeIf { it.isNotBlank() }
                 if (finalStatus == DownloadStatus.COMPLETED && (localPath == null || !File(localPath).exists())) {
                     continue
@@ -472,6 +472,8 @@ object ParallelDownloader {
                         try {
                             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                                 if (startOffset > 0L) setRequestProperty("Range", "bytes=$startOffset-")
+                                setRequestProperty("Accept-Encoding", "identity")
+                                setRequestProperty("Connection", "close")
                                 connectTimeout = 15_000
                                 readTimeout = 30_000
                             }
@@ -491,6 +493,7 @@ object ParallelDownloader {
                                 while (!paused.get() && isActive) {
                                     val read = input.read(buffer)
                                     if (read <= 0) break
+                                    attempt = 0
                                     raf.write(buffer, 0, read)
                                     val cur = doneBytes.addAndGet(read.toLong())
                                     startOffset = cur
@@ -520,6 +523,9 @@ object ParallelDownloader {
                                 }
                             }
                             conn.disconnect()
+                            if (!paused.get() && isActive && totalSize > 0L && doneBytes.get() < totalSize) {
+                                throw java.io.IOException("Connection closed early at ${doneBytes.get()}/$totalSize bytes")
+                            }
                             break
                         } catch (e: java.io.IOException) {
                             attempt++
