@@ -429,17 +429,30 @@ object ParallelDownloader {
         }.getOrDefault("Custom Folder")
     }
 
+    private fun isWritableDir(dir: File): Boolean {
+        if (!dir.exists() && !dir.mkdirs()) return false
+        return runCatching {
+            val probe = File(dir, ".write_probe_${System.nanoTime()}")
+            val ok = probe.createNewFile()
+            if (ok) probe.delete()
+            ok
+        }.getOrDefault(false)
+    }
+
     fun getDownloadDir(context: Context): File {
         val customUri = SettingsStore.customFolderUri(context)
         if (customUri.isNotBlank()) {
             val customDir = resolveFolderUri(customUri)
-            if (customDir != null && (customDir.exists() || customDir.mkdirs())) {
+            if (customDir != null && isWritableDir(customDir)) {
                 return customDir
             }
         }
         val all = locations(context)
         val chosen = all.firstOrNull { it.first == SettingsStore.location(context) }?.third
-        if (chosen != null && (chosen.exists() || chosen.mkdirs())) return chosen
+        if (chosen != null && isWritableDir(chosen)) return chosen
+        val appExternal = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+            ?.let { File(it, "Apple TV") }
+        if (appExternal != null && isWritableDir(appExternal)) return appExternal
         return File(context.filesDir, "Apple TV").apply { mkdirs() }
     }
 
