@@ -246,7 +246,13 @@ class CatalogRepository(
             } else {
                 val combinedVariants = (existing.variants + item.variants)
                     .distinctBy { it.fileName.ifBlank { "${it.quality}|${it.fileSize}|${it.streamUrl}" }.lowercase() }
-                val combinedEpisodes = if (item.episodes.size > existing.episodes.size) item.episodes else existing.episodes
+                val combinedEpisodes = if (existing.isSeries || item.isSeries) {
+                    (existing.episodes + item.episodes)
+                        .distinctBy { it.season to it.number }
+                        .sortedWith(compareBy<Episode> { it.season }.thenBy { it.number })
+                } else {
+                    existing.episodes
+                }
                 merged[key] = existing.copy(
                     variants = combinedVariants,
                     episodes = combinedEpisodes,

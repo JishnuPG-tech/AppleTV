@@ -31,6 +31,29 @@ object WatchProgressStore {
     private val _entries = MutableStateFlow<Map<String, ProgressEntry>>(emptyMap())
     val entries: StateFlow<Map<String, ProgressEntry>> = _entries.asStateFlow()
 
+    /** The one rule for keys. The player and every screen must agree on it. */
+    fun keyFor(item: MediaItem, episode: Episode?): String =
+        if (item.isSeries && episode != null) episodeKey(item.id, episode.season, episode.number)
+        else movieKey(item.id)
+
+    /** Applies a server entry only when it is newer than the local one. */
+    @Synchronized
+    fun merge(context: Context, key: String, positionMs: Long, durationMs: Long, updatedAt: Long) {
+        if (durationMs <= 0L) return
+        val local = _entries.value[key]
+        if (local != null && updatedAt <= local.updatedAt) return
+        _entries.value = _entries.value + (key to ProgressEntry(key, positionMs.coerceIn(0L, durationMs), durationMs, updatedAt))
+        persist(context)
+    }
+
+    private fun persist(context: Context) {
+        val obj = JSONObject()
+        _entries.value.forEach { (k, v) ->
+            obj.put(k, JSONObject().put("pos", v.positionMs).put("dur", v.durationMs).put("ts", v.updatedAt))
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_JSON, obj.toString()).apply()
+    }
+
     fun movieKey(itemId: String): String = "movie:$itemId"
     fun episodeKey(itemId: String, season: Int, number: Int): String = "ep:$itemId:s${season}e${number}"
 
@@ -55,30 +78,12 @@ object WatchProgressStore {
         }
     }
 
+    @Synchronized
     fun save(context: Context, key: String, positionMs: Long, durationMs: Long) {
         if (durationMs <= 0L) return
-        val entry = ProgressEntry(
-            key = key,
-            positionMs = positionMs.coerceIn(0L, durationMs),
-            durationMs = durationMs,
-            updatedAt = System.currentTimeMillis(),
-        )
-        val updated = _entries.value.toMutableMap().apply { put(key, entry) }
-        _entries.value = updated
-        runCatching {
-            val obj = JSONObject()
-            updated.forEach { (k, v) ->
-                obj.put(k, JSONObject().apply {
-                    put("pos", v.positionMs)
-                    put("dur", v.durationMs)
-                    put("ts", v.updatedAt)
-                })
-            }
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_JSON, obj.toString())
-                .apply()
-        }
+        val entry = ProgressEntry(key, positionMs.coerceIn(0L, durationMs), durationMs, System.currentTimeMillis())
+        _entries.value = _entries.value + (key to entry)
+        persist(context)
     }
 
     fun getProgress(key: String): Float = _entries.value[key]?.progress ?: 0f
@@ -90,81 +95,4 @@ object WatchProgressStore {
         return sorted.firstOrNull { !isCompleted(episodeKey(item.id, it.season, it.number)) }
             ?: sorted.firstOrNull()
     }
-
-    /** Pulls saved progress entries from the backend and merges newer timestamps locally. */
-    suspend fun syncFromServer(context: Context, config: ApiConfig) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val token = config.authToken.ifBlank { config.apiKey }
-        if (token.isBlank()) return@withContext
-        runCatching {
-            val conn = (java.net.URL("${config.baseUrl}/tg-stream/progress").openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6_000
-                readTimeout = 8_000
-                setRequestProperty("Authorization", "Bearer $token")
-            }
-            if (conn.responseCode !in 200..299) {
-                conn.disconnect()
-                return@withContext
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            val arr = org.json.JSONObject(body).optJSONArray("entries") ?: return@withContext
-            val merged = _entries.value.toMutableMap()
-            var changed = false
-            for (i in 0 until arr.length()) {
-                val e = arr.optJSONObject(i) ?: continue
-                val key = e.optString("key").ifBlank { e.optString("item_id") }.ifBlank { continue }
-                val pos = e.optLong("position_ms", e.optLong("pos", 0L))
-                val dur = e.optLong("duration_ms", e.optLong("dur", 0L))
-                val ts = e.optLong("updated_at", e.optLong("ts", 0L))
-                val existing = merged[key]
-                if (dur > 0L && (existing == null || ts > existing.updatedAt)) {
-                    merged[key] = ProgressEntry(key = key, positionMs = pos, durationMs = dur, updatedAt = ts)
-                    changed = true
-                }
-            }
-            if (changed) {
-                _entries.value = merged
-                val obj = JSONObject()
-                merged.forEach { (k, v) ->
-                    obj.put(k, JSONObject().apply {
-                        put("pos", v.positionMs)
-                        put("dur", v.durationMs)
-                        put("ts", v.updatedAt)
-                    })
-                }
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_JSON, obj.toString())
-                    .apply()
-            }
-        }
-    }
-
-    /** Pushes a single progress entry to the backend (best-effort, non-blocking). */
-    suspend fun pushToServer(config: ApiConfig, key: String, positionMs: Long, durationMs: Long) =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val token = config.authToken.ifBlank { config.apiKey }
-            if (token.isBlank() || durationMs <= 0L) return@withContext
-            runCatching {
-                val payload = JSONObject().apply {
-                    put("key", key)
-                    put("item_id", key)
-                    put("position_ms", positionMs)
-                    put("duration_ms", durationMs)
-                    put("updated_at", System.currentTimeMillis())
-                }.toString()
-                val conn = (java.net.URL("${config.baseUrl}/tg-stream/progress").openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 6_000
-                    readTimeout = 8_000
-                    setRequestProperty("Authorization", "Bearer $token")
-                    setRequestProperty("Content-Type", "application/json")
-                }
-                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                conn.responseCode
-                conn.disconnect()
-            }
-        }
 }

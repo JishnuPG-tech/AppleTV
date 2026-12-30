@@ -551,7 +551,7 @@ internal fun DetailSheetContent(
                                                     text = { Text("Download", color = Color.White, fontSize = 15.sp) },
                                                     onClick = {
                                                         epMenuExpanded = false
-                                                        onDownload()
+                                                        onDownloadEpisode(ep)
                                                     },
                                                 )
                                                 DropdownMenuItem(

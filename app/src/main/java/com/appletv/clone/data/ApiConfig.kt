@@ -11,20 +11,7 @@ import androidx.security.crypto.MasterKey
  */
 class ApiConfig(context: Context) {
     private val prefs = context.getSharedPreferences("appletv_api_config", Context.MODE_PRIVATE)
-    private val securePrefs: SharedPreferences = runCatching {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            "appletv_secure_config",
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }.getOrElse { err ->
-        throw IllegalStateException("EncryptedSharedPreferences initialization failed", err)
-    }
+    private val securePrefs: SharedPreferences = secure(context.applicationContext)
 
     var baseUrl: String
         get() = prefs.getString(KEY_BASE_URL, DEFAULT_BASE_URL)?.trimEnd('/').orEmpty()
@@ -119,6 +106,21 @@ class ApiConfig(context: Context) {
     }
 
     companion object {
+        @Volatile private var cachedSecure: SharedPreferences? = null
+
+        private fun secure(context: Context): SharedPreferences = cachedSecure ?: synchronized(this) {
+            cachedSecure ?: runCatching {
+                EncryptedSharedPreferences.create(
+                    context,
+                    "appletv_secure_config",
+                    MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                )
+            }.getOrElse { throw IllegalStateException("EncryptedSharedPreferences initialization failed", it) }
+                .also { cachedSecure = it }
+        }
+
         const val DEFAULT_BASE_URL = "https://tg-stream-ml2y.onrender.com"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_API_KEY = "api_key"

@@ -115,7 +115,13 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
         }
     }
 
+    // A 401 signs out from the view model, so the screen has to follow.
+    LaunchedEffect(state.onboardingComplete) {
+        if (!state.onboardingComplete && onboardingStep == 7) onboardingStep = 0
+    }
+
     androidx.compose.runtime.CompositionLocalProvider(LocalProfilePhotoUri provides state.profilePhotoUri) {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
@@ -183,7 +189,8 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
 
             // Detail Sheet
             val context = LocalContext.current
-            state.detailItem?.let { item ->
+            // A bottom sheet is its own window and would sit above the player.
+            state.detailItem?.takeIf { state.playerItem == null }?.let { item ->
                 val detailSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 ModalBottomSheet(
                     onDismissRequest = viewModel::closeDetail,
@@ -243,37 +250,6 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             onSignOut = { viewModel.signOut(); onboardingStep = 0 },
                         )
                     }
-                }
-            }
-
-            // Fullscreen Player Overlay (Always on top of all windows, including ModalBottomSheet)
-            val currentPlayerItem = state.playerItem
-            if (currentPlayerItem != null) {
-                androidx.compose.ui.window.Dialog(
-                    onDismissRequest = viewModel::closePlayer,
-                    properties = androidx.compose.ui.window.DialogProperties(
-                        usePlatformDefaultWidth = false,
-                        decorFitsSystemWindows = false,
-                    ),
-                ) {
-                    PlayerOverlay(
-                        item = currentPlayerItem,
-                        episodeTitle = state.playerEpisode?.title ?: "",
-                        streamUrl = state.playerEpisode?.streamUrl ?: currentPlayerItem.streamUrl,
-                        isPlaying = state.isPlaying,
-                        progress = state.playerProgress,
-                        onClose = viewModel::closePlayer,
-                        onTogglePlay = viewModel::togglePlayPause,
-                        onSeek = viewModel::seekTo,
-                        onSaveProgress = { pos, dur ->
-                            viewModel.saveProgressToServer(
-                                itemId = currentPlayerItem.id,
-                                episodeNumber = state.playerEpisode?.number ?: 0,
-                                positionMs = pos,
-                                durationMs = dur,
-                            )
-                        },
-                    )
                 }
             }
 
@@ -1167,6 +1143,16 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 }
             }
         }
+    }
+    // Outside the Scaffold so that system bar padding does not shrink the video.
+    state.playerItem?.let { item ->
+        val episode = state.playerEpisode
+        PlayerOverlay(
+            item = item,
+            episode = episode,
+            onClose = viewModel::closePlayer,
+        )
+    }
     }
     }
 }

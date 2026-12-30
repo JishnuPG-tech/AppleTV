@@ -135,9 +135,13 @@ internal fun HomeScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
     val continueItems = remember(state.catalog, progressMap) {
         state.catalog.mapNotNull { item ->
             val mk = com.appletv.clone.data.WatchProgressStore.movieKey(item.id)
-            val best = progressMap[mk] ?: item.episodes
-                .mapNotNull { progressMap[com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, it.season, it.number)] }
-                .maxByOrNull { it.updatedAt }
+            val best = if (item.isSeries) {
+                item.episodes
+                    .mapNotNull { progressMap[com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, it.season, it.number)] }
+                    .maxByOrNull { it.updatedAt }
+            } else {
+                progressMap[mk] ?: progressMap[com.appletv.clone.data.WatchProgressStore.episodeKey(item.id, 1, 1)]
+            }
             if (best != null && best.progress > 0.01f && best.progress < 0.90f) {
                 Triple(item.copy(progress = best.progress), best.updatedAt, best.progress)
             } else null

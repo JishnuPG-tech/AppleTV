@@ -51,7 +51,8 @@ class DownloadForegroundService : Service() {
         }
 
         acquireWakeLock()
-        return START_STICKY
+        // Sticky restarts come back with no download attached and a notification stuck forever.
+        return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {

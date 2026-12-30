@@ -73,7 +73,9 @@ data class MediaItem(
     val cast: List<CastMember> = emptyList(),
     val providerName: String? = null,
     val providerLogoUrl: String? = null,
-)
+) {
+    val isSeries: Boolean get() = genre.equals("Series", ignoreCase = true) || episodes.size > 1
+}
 
 enum class TvTab(val label: String) {
     HOME("Home"),

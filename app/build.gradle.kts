@@ -31,8 +31,8 @@ android {
         applicationId = "com.appletv.clone"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "3.2.0"
+        versionCode = 2
+        versionName = "3.3.0"
     }
 
     splits {
@@ -47,14 +47,6 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
-        }
-        debug {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -92,7 +84,6 @@ dependencies {
 
     // Media3 ExoPlayer + LibVLC (plays 10-bit HEVC, DV, AC3/EAC3, DTS like Jellyfin) + Coil posters
     implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("org.videolan.android:libvlc-all:3.6.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

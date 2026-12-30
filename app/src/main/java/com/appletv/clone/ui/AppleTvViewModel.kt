@@ -11,6 +11,9 @@ import com.appletv.clone.data.ApiConfig
 import com.appletv.clone.data.CatalogRepository
 import com.appletv.clone.data.Episode
 import com.appletv.clone.data.MediaItem
+import com.appletv.clone.data.ParallelDownloader
+import com.appletv.clone.data.ProgressSync
+import com.appletv.clone.data.WatchProgressStore
 import com.appletv.clone.data.SampleCatalog
 import com.appletv.clone.data.TvTab
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,7 +96,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         if (apiConfig.authToken.isNotBlank()) {
-            fetchProgressFromServer()
+            ProgressSync.pull(application)
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 com.appletv.clone.nativebridge.LocalStreamEngine.provisionAndStart(
                     apiConfig.baseUrl,
@@ -107,7 +110,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             while (true) {
                 syncFromServer()
-                kotlinx.coroutines.delay(60_000)
+                kotlinx.coroutines.delay(5 * 60_000)
             }
         }
     }
@@ -141,12 +144,33 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     fun openDetail(item: MediaItem) = _uiState.update { it.copy(detailItem = item) }
     fun closeDetail() = _uiState.update { it.copy(detailItem = null) }
 
-    fun openPlayer(item: MediaItem, episode: Episode? = item.episodes.firstOrNull()) {
-        val playableUrl = episode?.streamUrl ?: item.streamUrl
-        if (playableUrl.isNullOrBlank()) return
-        _uiState.update {
-            it.copy(playerItem = item, playerEpisode = episode, isPlaying = true)
+    /** Plays the downloaded copy when there is one, so it works offline from every screen. */
+    fun openPlayer(
+        item: MediaItem,
+        episode: Episode? = if (item.isSeries) WatchProgressStore.nextEpisode(item) else item.episodes.firstOrNull(),
+        localUri: String? = null,
+    ) {
+        val downloadKey = if (item.isSeries && episode != null) "${item.id}_s${episode.season}_e${episode.number}" else item.id
+        val local = localUri
+            ?: ParallelDownloader.localFileUri(getApplication(), downloadKey)
+            // The series header button saves the first episode under the show's own id.
+            ?: item.id.takeIf { item.isSeries && episode != null && episode == item.episodes.firstOrNull() }
+                ?.let { ParallelDownloader.localFileUri(getApplication(), it) }
+        var media = item
+        var chosen = episode
+        if (local != null) {
+            val offline = (episode ?: Episode(1, item.title, "Offline")).copy(streamUrl = local, variants = emptyList())
+            media = item.copy(
+                streamUrl = local,
+                variants = emptyList(),
+                episodes = item.episodes.map {
+                    if (it.season == offline.season && it.number == offline.number) offline else it
+                }.ifEmpty { listOf(offline) },
+            )
+            chosen = offline
         }
+        if ((chosen?.streamUrl ?: media.streamUrl).isNullOrBlank()) return
+        _uiState.update { it.copy(playerItem = media, playerEpisode = chosen, isPlaying = true) }
     }
 
     fun closePlayer() = _uiState.update { it.copy(playerItem = null, playerEpisode = null) }
@@ -326,6 +350,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                         profilePhotoUri = apiConfig.profilePhotoUri,
                     )
                 }
+                ProgressSync.pull(getApplication())
                 onSuccess()
             } else {
                 _uiState.update {
@@ -366,6 +391,9 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                 onboardingComplete = false,
                 authError = null,
                 showProfileSheet = false,
+                playerItem = null,
+                playerEpisode = null,
+                detailItem = null,
             )
         }
     }
@@ -397,71 +425,12 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update {
                 it.copy(
                     catalog = if (result.isLive) result.items else it.catalog,
-                    heroIndex = if (result.isLive) 0 else it.heroIndex,
+                    heroIndex = it.heroIndex.coerceIn(0, (result.items.size - 1).coerceAtLeast(0)),
                     isSyncing = false,
                     isInitialLoading = false,
                     isServerLive = result.isLive,
                     syncStatus = result.statusMessage,
                 )
-            }
-        }
-    }
-
-    fun fetchProgressFromServer() {
-        if (apiConfig.authToken.isBlank()) return
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val url = java.net.URL("${apiConfig.baseUrl}/tg-stream/progress")
-                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 5000
-                    readTimeout = 8000
-                    setRequestProperty("Authorization", "Bearer ${apiConfig.authToken}")
-                }
-                if (conn.responseCode in 200..299) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val arr = org.json.JSONObject(body).optJSONArray("items") ?: org.json.JSONArray()
-                    val ctx = getApplication<Application>()
-                    for (i in 0 until arr.length()) {
-                        val o = arr.optJSONObject(i) ?: continue
-                        val itemId = o.optString("item_id")
-                        val posMs = o.optLong("position_ms", 0L)
-                        val durMs = o.optLong("duration_ms", 0L)
-                        if (itemId.isNotBlank() && durMs > 0L) {
-                            com.appletv.clone.data.WatchProgressStore.save(ctx, itemId, posMs, durMs)
-                        }
-                    }
-                }
-                conn.disconnect()
-            }
-        }
-    }
-
-    fun saveProgressToServer(itemId: String, episodeNumber: Int, positionMs: Long, durationMs: Long) {
-        if (durationMs <= 0L) return
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val url = java.net.URL("${apiConfig.baseUrl}/tg-stream/progress")
-                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 5000
-                    readTimeout = 5000
-                    setRequestProperty("Content-Type", "application/json")
-                    if (apiConfig.authToken.isNotBlank()) {
-                        setRequestProperty("Authorization", "Bearer ${apiConfig.authToken}")
-                    }
-                }
-                val json = org.json.JSONObject()
-                    .put("item_id", itemId)
-                    .put("episode_number", episodeNumber)
-                    .put("progress", (positionMs.toDouble() / durationMs.toDouble()).coerceIn(0.0, 1.0))
-                    .put("position_ms", positionMs)
-                    .put("duration_ms", durationMs)
-                    .toString()
-                conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                conn.responseCode
-                conn.disconnect()
             }
         }
     }

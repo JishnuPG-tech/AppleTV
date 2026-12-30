@@ -74,8 +74,10 @@ private fun fmtLeft(task: DownloadTaskState): String {
     }
 }
 
+private val episodeKeyPattern = Regex("""_s(\d+)_e(\d+)$""")
+
 private fun matchMedia(key: String, catalog: List<MediaItem>): MediaItem? {
-    val baseId = key.substringBefore("_s")
+    val baseId = key.replace(episodeKeyPattern, "")
     catalog.firstOrNull { it.id == key }?.let { return it }
     catalog.firstOrNull { it.id == baseId }?.let { return it }
     if (key.startsWith("disk_")) {
@@ -270,33 +272,32 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                                 onRemove = { pendingCancelTask = task },
                                 onPlay = {
                                     val localUri = ParallelDownloader.localFileUri(context, task.itemId)
-                                    val offlineMedia = (media ?: MediaItem(
-                                        id = task.itemId,
-                                        title = task.title,
-                                        eyebrow = "OFFLINE DOWNLOAD",
-                                        genre = "Download",
-                                        year = "",
-                                        rating = "PG-13",
-                                        badges = listOf("Offline", "HD"),
-                                        progress = 0f,
-                                        gradientColors = listOf(Color(0xFF1C1C1E), Color(0xFF2C2C2E)),
-                                        description = "Downloaded video file available for offline viewing.",
-                                        episodes = emptyList(),
-                                    )).run {
-                                        val playUrl = localUri ?: streamUrl
-                                        copy(
-                                            streamUrl = playUrl,
-                                            episodes = listOf(
-                                                com.appletv.clone.data.Episode(
-                                                    number = 1,
-                                                    title = title,
-                                                    duration = "Offline",
-                                                    streamUrl = playUrl,
-                                                )
-                                            )
+                                    if (localUri == null) {
+                                        vm.showDownloadBanner("File not found. It may have been moved or deleted.")
+                                    } else {
+                                        val target = media ?: MediaItem(
+                                            id = task.itemId,
+                                            title = task.title,
+                                            eyebrow = "OFFLINE DOWNLOAD",
+                                            genre = "Download",
+                                            year = "",
+                                            rating = "",
+                                            badges = emptyList(),
+                                            progress = 0f,
+                                            gradientColors = listOf(Color(0xFF1C1C1E), Color(0xFF2C2C2E)),
+                                            description = "",
+                                            episodes = emptyList(),
                                         )
+                                        val match = episodeKeyPattern.find(task.itemId)
+                                        val episode = if (match != null) {
+                                            val (season, number) = match.destructured
+                                            target.episodes.firstOrNull { it.season == season.toInt() && it.number == number.toInt() }
+                                                ?: com.appletv.clone.data.Episode(number.toInt(), task.title, "Offline", season = season.toInt())
+                                        } else {
+                                            target.episodes.firstOrNull()
+                                        }
+                                        vm.openPlayer(target, episode, localUri)
                                     }
-                                    vm.openPlayer(offlineMedia, offlineMedia.episodes.first())
                                 },
                             )
                         }

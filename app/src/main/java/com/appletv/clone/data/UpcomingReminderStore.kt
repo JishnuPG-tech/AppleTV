@@ -135,7 +135,11 @@ object UpcomingReminderStore {
         )
         val formats = listOf("yyyy-MM-dd", "dd-MM-yyyy", "dd/MM/yyyy", "yyyy/MM/dd", "MMM dd, yyyy")
         val parsedMs = formats.firstNotNullOfOrNull { fmt ->
-            runCatching { SimpleDateFormat(fmt, Locale.US).parse(releaseDate)?.time }.getOrNull()
+            runCatching {
+                val parser = SimpleDateFormat(fmt, Locale.US).apply { isLenient = false }
+                // Non-lenient still accepts a 2-digit "year", so require a round trip.
+                parser.parse(releaseDate)?.takeIf { parser.format(it) == releaseDate }?.time
+            }.getOrNull()
         }
         val triggerAt = parsedMs?.takeIf { it > System.currentTimeMillis() } ?: return
         runCatching {
