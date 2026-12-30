@@ -327,6 +327,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun signOut() {
+        com.appletv.clone.nativebridge.LocalStreamEngine.stop()
         apiConfig.authToken = ""
         apiConfig.onboardingComplete = false
         _uiState.update {

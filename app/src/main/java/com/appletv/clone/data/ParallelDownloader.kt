@@ -552,6 +552,8 @@ object ParallelDownloader {
                 if (useParallel) {
                     val remaining = totalSize - startOffset
                     val segSize = (remaining + segCount - 1L) / segCount
+                    val segPositions = java.util.concurrent.atomic.AtomicLongArray(segCount)
+                    val segEnds = LongArray(segCount)
                     val progressLock = Any()
                     RandomAccessFile(partFile, "rw").use { raf ->
                         if (raf.length() != totalSize) raf.setLength(totalSize)
@@ -563,6 +565,8 @@ object ParallelDownloader {
                             (0 until segCount).map { segIdx ->
                                 val segStart = startOffset + segIdx * segSize
                                 val segEnd = (segStart + segSize - 1L).coerceAtMost(totalSize - 1L)
+                                segPositions.set(segIdx, segStart)
+                                segEnds[segIdx] = segEnd
                                 launch(Dispatchers.IO) {
                                     var pos = segStart
                                     var attempts = 0
@@ -589,6 +593,7 @@ object ParallelDownloader {
                                                     attempts = 0
                                                     channel.write(java.nio.ByteBuffer.wrap(buf, 0, read), pos)
                                                     pos += read
+                                                    segPositions.set(segIdx, pos)
                                                     val cur = doneBytes.addAndGet(read.toLong())
                                                     val now = System.currentTimeMillis()
                                                     synchronized(progressLock) {
@@ -626,7 +631,19 @@ object ParallelDownloader {
                             }.forEach { it.join() }
                         }
                     }
-                    metaFile.writeText(doneBytes.get().toString())
+                    // Save a strictly contiguous offset: only advance past a segment once it is complete.
+                    var contiguousOffset = startOffset
+                    for (segIdx in 0 until segCount) {
+                        val p = segPositions.get(segIdx)
+                        if (p > segEnds[segIdx]) {
+                            contiguousOffset = p
+                        } else {
+                            contiguousOffset = p.coerceAtLeast(contiguousOffset)
+                            break
+                        }
+                    }
+                    metaFile.writeText(contiguousOffset.toString())
+                    doneBytes.set(contiguousOffset)
                 } else RandomAccessFile(partFile, "rw").use { raf ->
                     if (totalSize > 0L && raf.length() != totalSize) {
                         raf.setLength(totalSize)

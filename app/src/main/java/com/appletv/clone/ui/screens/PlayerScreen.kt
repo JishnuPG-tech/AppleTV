@@ -222,7 +222,7 @@ internal fun PlayerOverlay(
                 .apply {
                     addListener(object : Player.Listener {
                         override fun onPlaybackStateChanged(playbackState: Int) {
-                            android.util.Log.i("AppleTVPlayer", "state=$playbackState url=$streamUrl dur=$duration")
+                            android.util.Log.i("AppleTVPlayer", "state=$playbackState url=${streamUrl.substringBefore("?")} dur=$duration")
                             playerStatus = when (playbackState) {
                                 Player.STATE_BUFFERING -> "Buffering…"
                                 Player.STATE_READY -> ""
@@ -281,7 +281,7 @@ internal fun PlayerOverlay(
                             textTracks = tList.distinctBy { it.first.trim().lowercase() }
                             // Auto-switch to LibVLC if audio is unsupported (AC3 / EAC3 / DTS / TrueHD) so every movie has sound
                             if (!useVlc && hasAudioGroup && !hasSupportedAudio) {
-                                android.util.Log.i("AppleTVPlayer", "Unsupported audio codec — switching to LibVLC for sound: $streamUrl")
+                                android.util.Log.i("AppleTVPlayer", "Unsupported audio codec — switching to LibVLC for sound: ${streamUrl.substringBefore("?")}")
                                 pause()
                                 stop()
                                 useVlc = true
@@ -289,7 +289,7 @@ internal fun PlayerOverlay(
                         }
 
                         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                            android.util.Log.e("AppleTVPlayer", "error=${error.errorCodeName} vlc=$useVlc url=$streamUrl", error)
+                            android.util.Log.e("AppleTVPlayer", "error=${error.errorCodeName} vlc=$useVlc url=${streamUrl.substringBefore("?")}", error)
                             if (!useVlc &&
                                 error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED
                             ) {
