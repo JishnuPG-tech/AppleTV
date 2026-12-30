@@ -124,7 +124,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = if (onboardingStep == 0) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = if (onboardingStep == 0 || state.showProfileSheet) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
     ) { innerPadding ->
         Box(
             modifier = Modifier
