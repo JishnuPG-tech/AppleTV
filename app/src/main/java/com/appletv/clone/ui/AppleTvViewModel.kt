@@ -241,6 +241,36 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Asks the server whether a pending account is approved yet. Reports "approved", "pending" or "rejected". */
+    fun checkApproval(email: String, password: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val conn = (java.net.URL(apiConfig.loginUrl()).openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 15_000
+                        readTimeout = 15_000
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    try {
+                        val body = org.json.JSONObject().put("email", email.trim()).put("password", password).toString()
+                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                        when {
+                            conn.responseCode in 200..299 -> "approved"
+                            conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().contains("declined") -> "rejected"
+                            else -> "pending"
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrDefault("pending")
+            }
+            // signIn stores the token and profile exactly like a manual sign-in.
+            if (status == "approved") signIn(email, password) { onResult("approved") } else onResult(status)
+        }
+    }
+
     fun signIn(email: String, password: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
             _uiState.update { it.copy(authLoading = true, authError = null) }

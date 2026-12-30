@@ -589,6 +589,11 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                         }
                                     },
                                     onDismiss = { showRegisterSheet = false },
+                                    onCheckApproval = viewModel::checkApproval,
+                                    onApproved = {
+                                        showRegisterSheet = false
+                                        onboardingStep = 8
+                                    },
                                 )
                             }
                         }
@@ -761,6 +766,11 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                         viewModel.register(name, email, password, photoUri, onDone)
                                     },
                                     onDismiss = { showRegisterSheet = false },
+                                    onCheckApproval = viewModel::checkApproval,
+                                    onApproved = {
+                                        showRegisterSheet = false
+                                        onboardingStep = 8
+                                    },
                                 )
                             }
                         }
@@ -779,90 +789,24 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
             // Step 8: 4-ring wave-rippling rainbow DotHalo "Signing in…" screen
             com.appletv.clone.ui.components.SignInLoading(visible = onboardingStep == 8)
 
-            // Step 3 (Image 2): Welcome to Apple TV (tailored to actual app features, no MLS)
+            // Step 3: sign-in succeeded
             AnimatedVisibility(
                 visible = onboardingStep == 3,
                 enter = fadeIn(tween(520, easing = FastOutSlowInEasing)),
                 exit = fadeOut(tween(240)),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFF1C1C1E))
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 32.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 24.dp)) {
-                        Text(
-                            "Welcome to Apple TV",
-                            color = Color.White,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp,
-                        )
-                        Spacer(Modifier.height(34.dp))
-                        listOf(
-                            Triple(null, "TV Shows & Series", "Stream complete seasons with automatic episode grouping, descriptions, and artwork."),
-                            Triple("apple_tv", "Apple TV Experience", "Smooth 4K HDR playback with fast seeking, audio tracks, and subtitles."),
-                            Triple("movie", "Movies & Library", "Explore your entire movie collection with cast & crew, ratings, and synced watch progress."),
-                        ).forEach { (kind, title, desc) ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 26.dp),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(Color(0xFF0A84FF).copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    when (kind) {
-                                        "apple_tv" -> Icon(
-                                            painter = painterResource(R.drawable.apple_tv_logo),
-                                            contentDescription = "Apple TV",
-                                            tint = Color(0xFF0A84FF),
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                        "movie" -> Icon(Icons.Filled.Movie, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(22.dp))
-                                        else -> Icon(Icons.Filled.Tv, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(22.dp))
-                                    }
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(desc, color = Color.White.copy(alpha = 0.58f), fontSize = 14.sp, lineHeight = 19.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Filled.Groups, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Your playback history and preferences are used to personalize your experience and keep your library in sync.",
-                            color = Color.White.copy(alpha = 0.50f),
-                            fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 15.sp,
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        Button(
-                            onClick = {
-                                viewModel.completeOnboarding(signInEmail, state.profileName)
-                                onboardingStep = 7
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF), contentColor = Color.White),
-                            shape = CircleShape,
-                            modifier = Modifier.fillMaxWidth().height(52.dp).requiredHeight(52.dp),
-                        ) {
-                            Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                SignedInScreen(
+                    name = state.profileName,
+                    email = state.userEmail,
+                    onContinue = {
+                        viewModel.completeOnboarding(state.userEmail, state.profileName)
+                        onboardingStep = 7
+                    },
+                    onSwitch = {
+                        viewModel.signOut()
+                        onboardingStep = 1
+                    },
+                )
             }
 
             // Step 4 (Image 3): Allow Notifications Screen

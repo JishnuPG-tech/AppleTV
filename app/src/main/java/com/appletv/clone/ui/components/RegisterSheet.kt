@@ -47,6 +47,8 @@ import coil.compose.AsyncImage
 fun RegisterSheet(
     onRegister: (name: String, email: String, password: String, photoUri: String, onDone: (Boolean, String?) -> Unit) -> Unit,
     onDismiss: () -> Unit,
+    onCheckApproval: (email: String, password: String, onResult: (String) -> Unit) -> Unit,
+    onApproved: () -> Unit,
 ) {
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
@@ -57,6 +59,31 @@ fun RegisterSheet(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var pendingMessage by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var rejected by remember { mutableStateOf(false) }
+
+    val check = {
+        if (!checking && !rejected) {
+            checking = true
+            onCheckApproval(email.trim(), password) { status ->
+                checking = false
+                rejected = status == "rejected"
+                if (status == "approved") onApproved()
+            }
+        }
+    }
+    val currentCheck by rememberUpdatedState(check)
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+
+    // Poll while the pending screen is visible; stops when it closes or the app is in the background.
+    LaunchedEffect(pendingMessage != null, rejected) {
+        while (pendingMessage != null && !rejected) {
+            kotlinx.coroutines.delay(5_000)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                currentCheck()
+            }
+        }
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -84,56 +111,13 @@ fun RegisterSheet(
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (pendingMessage != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 28.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = "Pending approval",
-                        tint = Color(0xFF0A84FF),
-                        modifier = Modifier.size(64.dp),
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        text = "Registration Pending",
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = pendingMessage ?: "Waiting for admin approval. You can sign in once the admin approves your account.",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 22.sp,
-                    )
-                    Spacer(Modifier.height(32.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF0A84FF))
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Back to Sign In",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                com.appletv.clone.ui.screens.PendingApprovalScreen(
+                    email = email.trim(),
+                    rejected = rejected,
+                    checking = checking,
+                    onCheck = check,
+                    onBack = onDismiss,
+                )
             } else {
             Column(
                 modifier = Modifier
