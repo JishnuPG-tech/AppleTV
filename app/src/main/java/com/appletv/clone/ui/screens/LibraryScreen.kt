@@ -179,6 +179,33 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 110.dp),
                 ) {
+                    item(key = "storage_bar") {
+                        val freeLabel = remember(downloads.size) { ParallelDownloader.freeStorageLabel(context) }
+                        val hasRunning = active.any { it.status == DownloadStatus.DOWNLOADING }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(freeLabel, color = LTextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            if (active.isNotEmpty()) {
+                                Text(
+                                    text = if (hasRunning) "Pause All" else "Resume All",
+                                    color = LAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (hasRunning) ParallelDownloader.pauseAll(context)
+                                            else ParallelDownloader.resumeAll(context)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
                     if (active.isNotEmpty()) {
                         items(active, key = { it.itemId }) { task ->
                             val media = matchMedia(task.itemId, state.catalog)
