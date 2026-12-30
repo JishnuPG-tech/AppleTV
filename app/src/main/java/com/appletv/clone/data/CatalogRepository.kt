@@ -136,7 +136,7 @@ class CatalogRepository(
                 }
                 fun parseVariants(parent: JSONObject, fbChat: Long, fbMsg: Long, fbUrl: String): List<StreamVariant> {
                     val vArr = parent.optJSONArray("variants") ?: return emptyList()
-                    val rawItems = buildList {
+                    return buildList {
                         for (vIdx in 0 until vArr.length()) {
                             val vo = vArr.optJSONObject(vIdx) ?: continue
                             val vChat = vo.optLong("chat_id", fbChat)
