@@ -43,7 +43,7 @@ private val Accent = Color(0xFF3EA6FF)
 
 private val PrimaryTabs = listOf(
     TvTab.HOME to "Home",
-    TvTab.ORIGINALS to "Apple TV",
+    TvTab.ORIGINALS to "Vuro+",
     TvTab.STORE to "New",
     TvTab.LIBRARY to "Library",
 )
@@ -166,20 +166,12 @@ fun GlassNavBar(
                                 tint = color,
                                 modifier = Modifier.size(26.dp),
                             )
-                            TvTab.ORIGINALS -> Box(
-                                modifier = Modifier
-                                    .size(width = 28.dp, height = 22.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(color),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.apple_tv_logo),
-                                    contentDescription = null,
-                                    tint = Color.Black.copy(alpha = 0.82f),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
+                            TvTab.ORIGINALS -> Icon(
+                                painter = painterResource(R.drawable.ic_logo_mini),
+                                contentDescription = "Vuro+",
+                                tint = if (isSelected) Accent else Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
                             TvTab.STORE -> Icon(
                                 imageVector = Icons.Rounded.DateRange,
                                 contentDescription = "New",
