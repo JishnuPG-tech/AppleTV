@@ -122,7 +122,7 @@ class CatalogRepository(
             listOf(Color(0xFF450A0A), Color(0xFF991B1B), Color(0xFFEF4444)),
         )
 
-        return buildList {
+        val rawItems = buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val id = o.optString("id", "item_$i")
@@ -136,7 +136,7 @@ class CatalogRepository(
                 }
                 fun parseVariants(parent: JSONObject, fbChat: Long, fbMsg: Long, fbUrl: String): List<StreamVariant> {
                     val vArr = parent.optJSONArray("variants") ?: return emptyList()
-                    return buildList {
+                    val rawItems = buildList {
                         for (vIdx in 0 until vArr.length()) {
                             val vo = vArr.optJSONObject(vIdx) ?: continue
                             val vChat = vo.optLong("chat_id", fbChat)
@@ -236,6 +236,24 @@ class CatalogRepository(
                 )
             }
         }
+        // Merge duplicate movie/series entries (e.g. same title+year forwarded in multiple resolutions)
+        val merged = LinkedHashMap<String, MediaItem>()
+        for (item in rawItems) {
+            val key = "${item.title.trim().lowercase()}|${item.year.trim()}"
+            val existing = merged[key]
+            if (existing == null) {
+                merged[key] = item
+            } else {
+                val combinedVariants = (existing.variants + item.variants)
+                    .distinctBy { it.fileName.ifBlank { "${it.quality}|${it.fileSize}|${it.streamUrl}" }.lowercase() }
+                val combinedEpisodes = if (item.episodes.size > existing.episodes.size) item.episodes else existing.episodes
+                merged[key] = existing.copy(
+                    variants = combinedVariants,
+                    episodes = combinedEpisodes,
+                )
+            }
+        }
+        return merged.values.toList()
     }
 
     suspend fun fetchUpcoming(region: String = "IN"): List<UpcomingEntry> = withContext(Dispatchers.IO) {
