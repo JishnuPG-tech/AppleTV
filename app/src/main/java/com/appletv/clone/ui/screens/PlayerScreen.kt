@@ -448,6 +448,22 @@ internal fun PlayerOverlay(
                 }
 
                 // SHARE POPOVER
+                if (showAudioMenu || showSubsMenu || showQualityMenu || showSpeedMenu || showShareMenu) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures {
+                                    showAudioMenu = false
+                                    showSubsMenu = false
+                                    showQualityMenu = false
+                                    showSpeedMenu = false
+                                    showShareMenu = false
+                                }
+                            },
+                    )
+                }
+
                 if (showShareMenu) {
                     Column(
                         modifier = Modifier
