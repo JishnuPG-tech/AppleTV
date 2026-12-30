@@ -62,6 +62,7 @@ fun AppleDownloadCircleButton(
         contentAlignment = Alignment.Center,
     ) {
         when (dlState?.status) {
+            DownloadStatus.IDLE,
             DownloadStatus.DOWNLOADING -> {
                 CircularProgressIndicator(
                     progress = { animatedProgress.coerceAtLeast(0.04f) },

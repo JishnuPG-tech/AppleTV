@@ -214,6 +214,7 @@ internal fun DetailSheetContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         when (dlState?.status) {
+                            com.appletv.clone.data.DownloadStatus.IDLE,
                             com.appletv.clone.data.DownloadStatus.DOWNLOADING -> {
                                 CircularProgressIndicator(
                                     progress = { animatedProgress.coerceAtLeast(0.03f) },

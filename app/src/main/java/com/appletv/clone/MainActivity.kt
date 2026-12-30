@@ -26,6 +26,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.appletv.clone.data.CrashReporter.install(this)
+        com.appletv.clone.data.CrashReporter.send(this)
         com.appletv.clone.data.WatchProgressStore.load(this)
         com.appletv.clone.data.ParallelDownloader.restore(this)
         com.appletv.clone.data.ParallelDownloader.resumeInterrupted(this)
@@ -51,15 +53,6 @@ class MainActivity : ComponentActivity() {
                 .crossfade(true)
                 .build()
             coil.Coil.setImageLoader(imageLoader)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !android.os.Environment.isExternalStorageManager()) {
-            runCatching {
-                val intent = android.content.Intent(
-                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    android.net.Uri.parse("package:$packageName"),
-                )
-                startActivity(intent)
-            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

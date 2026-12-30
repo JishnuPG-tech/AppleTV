@@ -134,6 +134,9 @@ internal fun LibraryScreen(state: AppleTvUiState, vm: AppleTvViewModel) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(LDivider))
         }
 
+        if (!watchlist) {
+            Box(Modifier.padding(horizontal = 16.dp)) { com.appletv.clone.ui.components.StorageAccessBanner() }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 watchlist && saved.isEmpty() -> LEmptyState(

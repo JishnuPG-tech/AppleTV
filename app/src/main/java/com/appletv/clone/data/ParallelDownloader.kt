@@ -3,9 +3,13 @@ package com.appletv.clone.data
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.appletv.clone.data.download.DownloadManifest
+import com.appletv.clone.data.download.DownloadQueue
 import com.appletv.clone.data.download.SegmentedTransfer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -157,6 +161,10 @@ object ParallelDownloader {
     private val folders = ConcurrentHashMap<String, File>()         // itemId -> its download folder
     private val deleting: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val interrupted: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val queue = DownloadQueue(max = 2)
+    private val userPaused: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private var networkState: String? = null
+    private var watching = false
     private val streamPath = Regex("""/stream/(-?\d+)/(\d+)""")
 
     private fun publicDownloads() =
@@ -196,6 +204,7 @@ object ParallelDownloader {
     fun restore(context: Context) {
         val ctx = context.applicationContext
         appContext = ctx
+        watchNetwork(ctx)
         if (!hasStorageAccess()) return
         val found = LinkedHashMap<String, DownloadTaskState>()
         val roots = listOf(defaultDir(), getDownloadDir(ctx)).distinct()
@@ -203,7 +212,7 @@ object ParallelDownloader {
             .sortedBy { it.lastModified() }
         for (dir in downloadFolders) {
             val m = DownloadManifest.load(dir) ?: continue
-            if (m.itemId in deleting || activeJobs.containsKey(m.itemId)) continue
+            if (m.itemId in deleting || activeJobs.containsKey(m.itemId) || queue.isWaiting(m.itemId)) continue
             val video = File(dir, m.fileName)
             val complete = m.totalBytes > 0L && video.length() == m.totalBytes
             val partExists = File(dir, "video.part").length() == m.totalBytes && m.totalBytes > 0L
@@ -231,17 +240,45 @@ object ParallelDownloader {
                     totalBytes = it.length(), localPath = it.absolutePath,
                 )
             }
-        _downloads.update { current -> found + current.filterKeys { activeJobs.containsKey(it) } }
+        _downloads.update { current -> found + current.filterKeys { activeJobs.containsKey(it) || queue.isWaiting(it) } }
     }
 
-    /** Restarts only downloads that were running when the app was killed. */
+    /** Restarts downloads the user still wants: after a kill, a network failure or a Wi-Fi block. */
     fun resumeInterrupted(context: Context) {
-        if (ApiConfig(context).authToken.isBlank()) return
+        if (ApiConfig(context).authToken.isBlank() || SettingsStore.blockedByWifiOnly(context)) return
         interrupted.toList().forEach { id ->
-            interrupted.remove(id)
+            if (!interrupted.remove(id)) return@forEach
             val task = _downloads.value[id] ?: return@forEach
-            start(context.applicationContext, id, task.title, task.url)
+            if (task.status != DownloadStatus.COMPLETED) start(context.applicationContext, id, task.title, task.url)
         }
+    }
+
+    @Synchronized
+    private fun watchNetwork(context: Context) {
+        if (watching) return
+        watching = true
+        context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) {
+                    networkState = null
+                }
+
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    // Fires often (signal strength), so act only when something that matters changes.
+                    val online = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    val unmetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    val state = "$network $online $unmetered"
+                    if (state == networkState) return
+                    networkState = state
+                    if (online) resumeInterrupted(context)
+                }
+            },
+        )
+    }
+
+    private fun markNotRunning(itemId: String) {
+        val dir = folders[itemId] ?: return
+        DownloadManifest.load(dir)?.let { DownloadManifest.save(dir, it.copy(running = false)) }
     }
 
     private fun serverUrl(context: Context, chatId: Long, messageId: Long): String {
@@ -261,7 +298,7 @@ object ParallelDownloader {
         if (now - (lastTapMs[itemId] ?: 0L) < 650L) return null
         lastTapMs[itemId] = now
         val current = _downloads.value[itemId]
-        if (current?.status == DownloadStatus.DOWNLOADING) {
+        if (current?.status == DownloadStatus.DOWNLOADING || queue.isWaiting(itemId)) {
             pause(context, itemId)
             return "Paused · $title"
         }
@@ -273,7 +310,11 @@ object ParallelDownloader {
     }
 
     fun pause(context: Context, itemId: String) {
+        userPaused.add(itemId)
+        interrupted.remove(itemId)
+        queue.removeWaiting(itemId)
         pauseFlags[itemId]?.set(true)
+        if (!activeJobs.containsKey(itemId)) markNotRunning(itemId)
         val prev = _downloads.value[itemId] ?: return
         val next = prev.copy(status = DownloadStatus.PAUSED, speedBytesPerSec = 0L, etaSeconds = 0L)
         updateState(next)
@@ -281,7 +322,10 @@ object ParallelDownloader {
     }
 
     fun pauseAll(context: Context) {
-        _downloads.value.values.filter { it.status == DownloadStatus.DOWNLOADING }
+        // Queued items first, so a freed slot cannot start one of them.
+        _downloads.value.values
+            .filter { it.status == DownloadStatus.DOWNLOADING || queue.isWaiting(it.itemId) }
+            .sortedByDescending { queue.isWaiting(it.itemId) }
             .forEach { pause(context, it.itemId) }
     }
 
@@ -297,6 +341,8 @@ object ParallelDownloader {
 
     fun cancel(context: Context, itemId: String) {
         deleting.add(itemId)
+        queue.removeWaiting(itemId)
+        interrupted.remove(itemId)
         pauseFlags[itemId]?.set(true)
         val job = activeJobs[itemId]
         val folder = folders.remove(itemId)
@@ -325,6 +371,21 @@ object ParallelDownloader {
         val dir = folders[itemId] ?: File(getDownloadDir(context), key)
         keys[itemId] = key
         folders[itemId] = dir
+        userPaused.remove(itemId)
+        interrupted.remove(itemId)
+
+        if (!queue.offer(itemId)) {
+            val waiting = (_downloads.value[itemId] ?: DownloadTaskState(itemId, title, url))
+                .copy(status = DownloadStatus.IDLE, speedBytesPerSec = 0L, etaSeconds = 0L)
+            updateState(waiting)
+            // Saved now so a queued download also survives an app restart.
+            dir.mkdirs()
+            val saved = DownloadManifest.load(dir) ?: DownloadManifest(
+                chatId, messageId, itemId, title, telegramFileName(context, chatId, messageId, title),
+            )
+            DownloadManifest.save(dir, saved.copy(running = true))
+            return
+        }
 
         val stop = AtomicBoolean(false)
         val previousStop = pauseFlags.put(itemId, stop)
@@ -371,7 +432,9 @@ object ParallelDownloader {
                         notifyProgress(context, state)
                     }
                 } else {
-                    DownloadManifest.save(dir, saved.copy(running = false))
+                    val byUser = itemId in userPaused
+                    DownloadManifest.save(dir, saved.copy(running = !byUser))
+                    if (!byUser) interrupted.add(itemId) // stopped by the Wi-Fi only rule
                     if (pauseFlags[itemId] === stop && itemId !in deleting) {
                         _downloads.value[itemId]?.let {
                             updateState(it.copy(status = DownloadStatus.PAUSED, speedBytesPerSec = 0L, etaSeconds = 0L))
@@ -381,6 +444,9 @@ object ParallelDownloader {
             }.onFailure { error ->
                 android.util.Log.e("ParallelDownloader", "Download failed: ${error.javaClass.simpleName}: ${error.message}")
                 if (pauseFlags[itemId] === stop && itemId !in deleting) {
+                    if (error is java.io.IOException && error.message?.contains("sign in") != true) {
+                        interrupted.add(itemId) // retried when the network changes
+                    }
                     _downloads.value[itemId]?.let {
                         val failed = it.copy(status = DownloadStatus.FAILED, speedBytesPerSec = 0L, etaSeconds = 0L)
                         updateState(failed)
@@ -391,7 +457,11 @@ object ParallelDownloader {
         }
         activeJobs[itemId] = job
         job.invokeOnCompletion {
-            activeJobs.remove(itemId, job)
+            if (activeJobs.remove(itemId, job)) {
+                queue.finished(itemId)?.let { next ->
+                    _downloads.value[next]?.let { start(context, next, it.title, it.url) }
+                }
+            }
             if (activeJobs.isEmpty()) com.appletv.clone.playback.DownloadForegroundService.stop(context)
         }
         com.appletv.clone.playback.DownloadForegroundService.start(context, title)
