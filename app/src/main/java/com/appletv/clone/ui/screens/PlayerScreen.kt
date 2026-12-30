@@ -27,6 +27,7 @@ import com.appletv.clone.ui.components.applePressScale
 import com.appletv.clone.ui.components.appleSpring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -289,7 +290,7 @@ internal fun PlayerOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(player) {
-                        androidx.compose.foundation.gestures.detectTransformGestures { _, _, zoom, _ ->
+                        detectTransformGestures { _, _, zoom, _ ->
                             if (zoom != 1f) {
                                 zoomScale = (zoomScale * zoom).coerceIn(1f, 2.5f)
                             }
