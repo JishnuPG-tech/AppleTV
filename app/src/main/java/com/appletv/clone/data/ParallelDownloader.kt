@@ -317,10 +317,16 @@ object ParallelDownloader {
         notifyProgress(context.applicationContext, next)
     }
 
+    private fun variantFileStem(itemId: String, title: String, url: String): String {
+        val cleanTitle = title.replace(Regex("[^a-zA-Z0-9 _-]"), "_").trim()
+        val base = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val msgId = Regex("""/stream/[^/]+/(\d+)/""").find(url)?.groupValues?.getOrNull(1)
+        return if (!msgId.isNullOrBlank()) "${base}_$msgId" else base
+    }
+
     fun localFileUri(context: Context, itemId: String): String? {
         val task = _downloads.value[itemId]
-        val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
-        val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val safeName = variantFileStem(itemId, task?.title.orEmpty(), task?.url.orEmpty())
         val dir = dirOf(context, safeName)
         val completed = File(dir, "$safeName.mkv")
         if (completed.exists() && completed.length() > 0L) {
@@ -417,8 +423,7 @@ object ParallelDownloader {
         runCatching {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(itemId.hashCode())
-            val cleanTitle = task?.title?.replace(Regex("[^a-zA-Z0-9 _-]"), "_")?.trim().orEmpty()
-            val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val safeName = variantFileStem(itemId, task?.title.orEmpty(), task?.url.orEmpty())
             val dir = dirOf(context, safeName)
             File(dir, "$safeName.part").delete()
             File(dir, "$safeName.pos").delete()
@@ -452,8 +457,7 @@ object ParallelDownloader {
         val job = scope.launch {
             runCatching {
                 val dir = getDownloadDir(context)
-                val cleanTitle = title.replace(Regex("[^a-zA-Z0-9 _-]"), "_").trim()
-                val safeName = if (cleanTitle.isNotBlank()) cleanTitle else itemId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val safeName = variantFileStem(itemId, title, url)
                 val partFile = File(dir, "$safeName.part")
                 val metaFile = File(dir, "$safeName.pos")
                 val finalFile = File(dir, "$safeName.mkv")
