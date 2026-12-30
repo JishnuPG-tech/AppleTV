@@ -124,7 +124,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0),
+        contentWindowInsets = if (onboardingStep == 0) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -462,7 +462,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 )
             }
 
-            // Step 1: Apple Account — Email or Phone Number (matches reference Image 1)
+            // Step 1: Vuro Account — Email
             AnimatedVisibility(
                 visible = onboardingStep == 1,
                 enter = fadeIn(tween(240)) + slideInVertically(tween(280)) { it / 10 },
@@ -475,12 +475,12 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(0.92f)
+                            .wrapContentHeight()
                             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                             .background(Color(0xFF1C1C1E))
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                            .imePadding()
+                            .padding(horizontal = 24.dp, vertical = 22.dp),
                     ) {
                         Column {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -506,11 +506,11 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 fontSize = 18.sp,
                                 lineHeight = 23.sp,
                             )
-                            Spacer(Modifier.height(28.dp))
+                            Spacer(Modifier.height(24.dp))
                             OutlinedTextField(
                                 value = signInEmail,
                                 onValueChange = { signInEmail = it },
-                                placeholder = { Text("Email or Phone Number", color = Color(0xFF8E8E93), fontSize = 16.sp) },
+                                placeholder = { Text("Email", color = Color(0xFF8E8E93), fontSize = 16.sp) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -524,8 +524,8 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
+                        Spacer(Modifier.height(24.dp))
                         Column {
-                            Spacer(Modifier.height(18.dp))
                             val isEmailValid = android.util.Patterns.EMAIL_ADDRESS
                                 .matcher(signInEmail.trim())
                                 .matches()
@@ -586,7 +586,7 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                 }
             }
 
-            // Step 2: Apple Account — Password (matches reference Image 2)
+            // Step 2: Vuro Account — Password
             AnimatedVisibility(
                 visible = onboardingStep == 2,
                 enter = fadeIn(tween(240)) + slideInVertically(tween(280)) { it / 12 },
@@ -599,12 +599,12 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(0.92f)
+                            .wrapContentHeight()
                             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                             .background(Color(0xFF1C1C1E))
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 18.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                            .imePadding()
+                            .padding(horizontal = 24.dp, vertical = 22.dp),
                     ) {
                         Column {
                             Row(
@@ -684,17 +684,8 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                 )
                             }
                         }
+                        Spacer(Modifier.height(24.dp))
                         Column {
-                            Icon(Icons.Filled.Groups, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(30.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Your Apple Account information is used to enable Apple services when you sign in, including syncing watch progress and your watchlist.",
-                                color = Color(0xFF8E8E93),
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
-                            )
-                            Text("See how your data is managed...", color = Color(0xFF0A84FF), fontSize = 11.5.sp)
-                            Spacer(Modifier.height(14.dp))
                             state.authError?.let { err ->
                                 Text(
                                     text = err,
