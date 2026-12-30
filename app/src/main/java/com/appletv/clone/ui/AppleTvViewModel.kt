@@ -211,6 +211,13 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 var conn: java.net.HttpURLConnection? = null
                 try {
+                    val fcmToken = runCatching {
+                        com.google.android.gms.tasks.Tasks.await(
+                            com.google.firebase.messaging.FirebaseMessaging.getInstance().token,
+                            5,
+                            java.util.concurrent.TimeUnit.SECONDS,
+                        )
+                    }.getOrDefault("").orEmpty()
                     val url = java.net.URL(apiConfig.registerUrl())
                     conn = (url.openConnection() as java.net.HttpURLConnection).apply {
                         requestMethod = "POST"
@@ -223,6 +230,7 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                         .put("name", name.trim())
                         .put("email", email.trim())
                         .put("password", password)
+                        .apply { if (fcmToken.isNotBlank()) put("fcm_token", fcmToken) }
                         .toString()
                     conn.outputStream.use { it.write(payload.toByteArray()) }
                     val code = conn.responseCode
