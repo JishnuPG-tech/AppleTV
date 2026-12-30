@@ -195,7 +195,7 @@ object ParallelDownloader {
                 val files = dir.listFiles() ?: continue
                 for (f in files) {
                     when (f.extension.lowercase()) {
-                        "mkv" -> {
+                        "mkv", "mp4", "m4v", "webm", "avi", "mov" -> {
                             val key = f.nameWithoutExtension.lowercase()
                             if (f.absolutePath in knownPaths || key in knownNames || f.length() <= 0L) continue
                             val id = "disk_${f.nameWithoutExtension}"
@@ -340,8 +340,12 @@ object ParallelDownloader {
         val task = _downloads.value[itemId]
         val safeName = variantFileStem(itemId, task?.title.orEmpty(), task?.url.orEmpty())
         val dir = dirOf(context, safeName)
-        val completed = File(dir, "$safeName.mkv")
-        if (completed.exists() && completed.length() > 0L) {
+        val ext = containerExt(task?.url.orEmpty(), task?.title.orEmpty())
+        val completed = File(dir, "$safeName.$ext").takeIf { it.exists() && it.length() > 0L }
+            ?: listOf("mkv", "mp4", "m4v", "webm", "avi", "mov")
+                .map { File(dir, "$safeName.$it") }
+                .firstOrNull { it.exists() && it.length() > 0L }
+        if (completed != null) {
             return android.net.Uri.fromFile(completed).toString()
         }
         val oldDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
