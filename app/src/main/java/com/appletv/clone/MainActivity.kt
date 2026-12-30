@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.appletv.clone.data.WatchProgressStore.load(this)
+        com.appletv.clone.data.ParallelDownloader.restore(this)
         com.appletv.clone.data.ParallelDownloader.resumeInterrupted(this)
         lifecycleScope.launch {
             com.appletv.clone.data.WatchProgressStore.syncFromServer(

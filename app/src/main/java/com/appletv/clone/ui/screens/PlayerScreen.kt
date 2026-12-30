@@ -133,11 +133,47 @@ internal fun PlayerOverlay(
                 }
         }
         var selectedQuality by remember(streamUrl) {
-            mutableStateOf(availableVariants.firstOrNull { it.streamUrl == streamUrl }?.quality ?: availableVariants.first().quality)
+            mutableStateOf(
+                availableVariants.firstOrNull { it.streamUrl == streamUrl }?.quality
+                    ?: availableVariants.firstOrNull { it.quality.equals(com.appletv.clone.data.SettingsStore.quality(context), true) }?.quality
+                    ?: availableVariants.first().quality
+            )
         }
         var selectedSub by remember(streamUrl) { mutableStateOf("Off") }
-        var selectedAudio by remember(streamUrl) { mutableStateOf("Auto") }
-        var selectedSpeed by remember(streamUrl) { mutableFloatStateOf(1.0f) }
+        var selectedAudio by remember(streamUrl) {
+            val lang = com.appletv.clone.data.SettingsStore.audioLanguage(context)
+            mutableStateOf(
+                when (lang.lowercase()) {
+                    "en" -> "English"
+                    "ml" -> "Malayalam"
+                    "ta" -> "Tamil"
+                    "hi" -> "Hindi"
+                    else -> "Auto"
+                }
+            )
+        }
+        var selectedSpeed by remember(streamUrl) {
+            mutableFloatStateOf(com.appletv.clone.data.SettingsStore.speed(context))
+        }
+
+        // Keep screen on while video is playing
+        val localView = androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(localView, playerPlaying) {
+            localView.keepScreenOn = playerPlaying
+            onDispose { localView.keepScreenOn = false }
+        }
+
+        // Auto-pause playback when app goes to background
+        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                    playerPlaying = false
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
         var audioTracks by remember(streamUrl) { mutableStateOf<List<Pair<String, androidx.media3.common.TrackSelectionOverride>>>(emptyList()) }
         var textTracks by remember(streamUrl) { mutableStateOf<List<Pair<String, androidx.media3.common.TrackSelectionOverride>>>(emptyList()) }
         var useSoftwareDecoder by remember(streamUrl) { mutableStateOf(false) }

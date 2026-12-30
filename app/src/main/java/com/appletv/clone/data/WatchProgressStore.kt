@@ -113,7 +113,7 @@ object WatchProgressStore {
             var changed = false
             for (i in 0 until arr.length()) {
                 val e = arr.optJSONObject(i) ?: continue
-                val key = e.optString("key").ifBlank { continue }
+                val key = e.optString("key").ifBlank { e.optString("item_id") }.ifBlank { continue }
                 val pos = e.optLong("position_ms", e.optLong("pos", 0L))
                 val dur = e.optLong("duration_ms", e.optLong("dur", 0L))
                 val ts = e.optLong("updated_at", e.optLong("ts", 0L))
@@ -149,6 +149,7 @@ object WatchProgressStore {
             runCatching {
                 val payload = JSONObject().apply {
                     put("key", key)
+                    put("item_id", key)
                     put("position_ms", positionMs)
                     put("duration_ms", durationMs)
                     put("updated_at", System.currentTimeMillis())
