@@ -495,9 +495,13 @@ private fun LDownloadCard(
                     ).filter { it.isNotBlank() }.joinToString(" · ")
                 else -> "Waiting…"
             }
-            val amount = if (!done && task.totalBytes > 0L) {
-                "${task.percent}% · ${fmtSize(task.downloadedBytes)} of ${fmtSize(task.totalBytes)}\n"
-            } else ""
+            val amount = when {
+                !done && task.totalBytes > 0L ->
+                    "${task.percent}% · ${fmtSize(task.downloadedBytes)} of ${fmtSize(task.totalBytes)}\n"
+                !done && task.downloadedBytes > 0L ->
+                    "${fmtSize(task.downloadedBytes)} downloaded\n"
+                else -> ""
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
