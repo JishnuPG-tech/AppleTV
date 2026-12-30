@@ -284,7 +284,29 @@ internal fun PlayerOverlay(
                 },
         ) {
             // A new engine gets a new view.
-            key(player) { player.Surface(Modifier.fillMaxSize()) }
+            var zoomScale by remember(player) { mutableStateOf(1f) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(player) {
+                        androidx.compose.foundation.gestures.detectTransformGestures { _, _, zoom, _ ->
+                            if (zoom != 1f) {
+                                zoomScale = (zoomScale * zoom).coerceIn(1f, 2.5f)
+                            }
+                        }
+                    },
+            ) {
+                key(player) {
+                    player.Surface(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = zoomScale
+                                scaleY = zoomScale
+                            },
+                    )
+                }
+            }
             // Picture-in-picture shows the video only.
             if (inPictureInPicture) return@Box
 
