@@ -217,6 +217,7 @@ class VlcEngine(
                     layout.post {
                         if (released || attached) return@post
                         player.attachViews(layout, null, true, false)
+                        player.videoScale = org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_FILL
                         attached = true
                         pending?.let { (u, start) -> pending = null; load(u, start) }
                     }

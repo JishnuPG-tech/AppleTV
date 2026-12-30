@@ -45,7 +45,7 @@ fun StorageAccessBanner() {
     ) {
         Text("Allow access to restore downloads", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Your saved videos are in Download/FlashFile. Turn on All files access to see them.",
+            "Your saved videos are in Download/Vuro. Turn on All files access to see them.",
             color = Color(0xFF98989F), fontSize = 13.sp, lineHeight = 18.sp,
         )
         TextButton(onClick = {

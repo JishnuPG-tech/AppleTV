@@ -351,7 +351,7 @@ internal fun SettingsScreen(
                     title = "Privacy",
                     onBack = { currentPage = SettingsPage.Root },
                     sections = listOf(
-                        "On-Device Data" to "Profile name, avatar, watchlist, and downloads stay on this device inside your Download/FlashFile folder.",
+                        "On-Device Data" to "Profile name, avatar, watchlist, and downloads stay on this device inside your Download/Vuro folder.",
                         "Synced Data" to "Vuro authentication and per-user watch progress sync securely over HTTPS with your private streaming server.",
                         "Crash Reports" to "If the app crashes, a sanitized stack trace (with login tokens removed) is sent to the server admin on the next launch to help fix bugs.",
                         "Credentials" to "Auth tokens are stored with Android EncryptedSharedPreferences (fail-closed).",

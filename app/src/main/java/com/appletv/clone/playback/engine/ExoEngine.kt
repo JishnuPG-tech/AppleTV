@@ -219,7 +219,12 @@ class ExoEngine(
     @Composable
     override fun Surface(modifier: Modifier) {
         AndroidView(
-            factory = { ctx -> PlayerView(ctx).apply { useController = false } },
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                }
+            },
             update = { it.player = player },
             onRelease = { it.player = null },
             modifier = modifier,

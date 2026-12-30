@@ -155,7 +155,7 @@ object ParallelDownloader {
 
     // ---- Persistent downloads: the folder on shared storage is the only source of truth ----
 
-    private const val FOLDER = "FlashFile"
+    private const val FOLDER = "Vuro"
     private var appContext: Context? = null
     private val keys = ConcurrentHashMap<String, String>()          // itemId -> "chatId_messageId"
     private val folders = ConcurrentHashMap<String, File>()         // itemId -> its download folder
