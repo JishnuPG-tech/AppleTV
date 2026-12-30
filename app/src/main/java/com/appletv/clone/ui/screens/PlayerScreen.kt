@@ -163,7 +163,8 @@ internal fun PlayerOverlay(
                 engine = null
             }
         }
-        val player = engine ?: return@key
+        val player = engine
+        if (player != null) {
         val playback by player.state.collectAsState()
         val positionMs = scrubFraction?.let { (it * playback.durationMs).toLong() } ?: playback.positionMs
         val durationMs = playback.durationMs
@@ -933,6 +934,7 @@ internal fun PlayerOverlay(
                     }
                 }
             }
+        }
         }
     }
 }
