@@ -823,6 +823,89 @@ internal fun PlayerOverlay(
                                 showSubsMenu = false
                             }
                         }
+                        val subCtx = LocalContext.current
+                        val imdbId = remember(item.imdbId) { item.imdbId.orEmpty().trim() }
+                        var onlineSubs by remember(imdbId, episode?.season, episode?.number) {
+                            mutableStateOf<List<Pair<String, String>>>(emptyList())
+                        }
+                        var onlineSubsLoading by remember(imdbId, episode?.season, episode?.number) {
+                            mutableStateOf(false)
+                        }
+                        var selectedOnlineSub by remember(imdbId, episode?.season, episode?.number) {
+                            mutableStateOf<String?>(null)
+                        }
+                        LaunchedEffect(imdbId, episode?.season, episode?.number) {
+                            if (imdbId.isBlank()) return@LaunchedEffect
+                            onlineSubsLoading = true
+                            val api = com.appletv.clone.data.ApiConfig(subCtx)
+                            val fetched = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    val query = if (item.isSeries && episode != null) {
+                                        "?season=${episode.season}&episode=${episode.number}"
+                                    } else {
+                                        ""
+                                    }
+                                    val conn = (java.net.URL("${api.baseUrl}/tg-stream/subtitles/$imdbId$query")
+                                        .openConnection() as java.net.HttpURLConnection).apply {
+                                        requestMethod = "GET"
+                                        connectTimeout = 10_000
+                                        readTimeout = 10_000
+                                        if (api.authToken.isNotBlank()) {
+                                            setRequestProperty("Authorization", "Bearer ${api.authToken}")
+                                        }
+                                    }
+                                    try {
+                                        if (conn.responseCode in 200..299) {
+                                            val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                                            val arr = org.json.JSONObject(raw).optJSONArray("subtitles")
+                                            buildList {
+                                                if (arr != null) {
+                                                    for (i in 0 until arr.length().coerceAtMost(12)) {
+                                                        val obj = arr.optJSONObject(i) ?: continue
+                                                        val lang = obj.optString("lang", "Unknown").uppercase()
+                                                        val url = obj.optString("url", "")
+                                                        if (url.isNotBlank()) add(lang to url)
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            emptyList()
+                                        }
+                                    } finally {
+                                        conn.disconnect()
+                                    }
+                                }.getOrDefault(emptyList())
+                            }
+                            onlineSubs = fetched
+                            onlineSubsLoading = false
+                        }
+                        if (onlineSubsLoading) {
+                            Text(
+                                "Loading online subtitles…",
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                            )
+                        } else if (onlineSubs.isNotEmpty()) {
+                            Text(
+                                "Online Subtitles",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                            )
+                            onlineSubs.forEach { (lang, subUrl) ->
+                                PlayerMenuRow(lang, selectedOnlineSub == subUrl) {
+                                    selectedOnlineSub = subUrl
+                                    android.widget.Toast.makeText(
+                                        subCtx,
+                                        "Loaded $lang subtitle",
+                                        android.widget.Toast.LENGTH_SHORT,
+                                    ).show()
+                                    showSubsMenu = false
+                                }
+                            }
+                        }
                     }
                 }
 
