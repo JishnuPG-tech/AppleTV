@@ -11,7 +11,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -39,10 +38,7 @@ import com.appletv.clone.data.StreamVariant
 private val SheetBg = Color(0xFF121214)
 private val CardSurface = Color(0xFF1C1C1E)
 private val AccentBlue = Color(0xFF0A84FF)
-private val AccentButton = Color(0xFF0071E3)
-private val AccentDim = Color(0xFF0D1A2B)
 private val Divider = Color(0xFF2C2C2E)
-private val FileNameBg = Color(0xFF0B0B0D)
 private val WarningAmber = Color(0xFFD96B27)
 private val FileNameGray = Color(0xFFC7C7CC)
 
@@ -50,7 +46,7 @@ private val FileNameGray = Color(0xFFC7C7CC)
  * Exact integration of StreamingDownloads FormatSelectionScreen.kt:
  * Bottom sheet with drag handle, compact poster header, grouped LazyColumn
  * displaying one row per Telegram file with exact filename + quality/codec/size,
- * and sticky bottom "Download <quality> · <size>" pill CTA.
+ * and sticky bottom "Download · <size>" pill CTA.
  */
 @Composable
 fun DownloadQualitySheet(
@@ -105,7 +101,7 @@ fun DownloadQualitySheet(
                     .border(1.dp, Color.White.copy(alpha = 0.12f), sheetShape)
                     .clickable(enabled = false) {}
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
             ) {
                 // Drag handle
                 Box(
@@ -145,7 +141,7 @@ fun DownloadQualitySheet(
                             text = title,
                             color = Color.White,
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -167,7 +163,6 @@ fun DownloadQualitySheet(
                             .size(44.dp)
                             .applePressScale()
                             .clip(CircleShape)
-                            .background(Color(0xFF2C2C2E))
                             .clickable(role = Role.Button, onClick = onDismiss)
                             .semantics { contentDescription = "Close" },
                         contentAlignment = Alignment.Center,
@@ -181,20 +176,11 @@ fun DownloadQualitySheet(
                     }
                 }
 
-                Text(
-                    "Choose quality",
-                    color = Color(0xFFAEAEB2),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-
                 // One card per Telegram file; scrolls when there are many
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(uniqueVariants) { file ->
                         FileCard(
@@ -205,32 +191,24 @@ fun DownloadQualitySheet(
                     }
                 }
 
-                // Sticky bottom Download pill CTA
+                // Sticky bottom Download button
                 val sizePart = if (selected.fileSizeLabel.isNotBlank()) " · ${selected.fileSizeLabel}" else ""
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 14.dp)
+                        .padding(top = 10.dp)
                         .height(52.dp)
                         .applePressScale()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(AccentButton)
+                        .clip(CircleShape)
+                        .background(Color.White)
                         .clickable(role = Role.Button) { onSelect(selected) },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowDownward,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Download ${selected.quality}$sizePart",
-                        color = Color.White,
+                        text = "Download$sizePart",
+                        color = Color.Black,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -238,27 +216,20 @@ fun DownloadQualitySheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FileCard(
     file: StreamVariant,
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) AccentDim else CardSurface)
-            .border(1.5.dp, if (selected) AccentBlue else Divider, shape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+                .padding(horizontal = 4.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
                 Modifier
@@ -267,65 +238,37 @@ private fun FileCard(
                     .background(if (selected) Color.White else Color.Transparent)
                     .border(
                         width = if (selected) 6.dp else 2.dp,
-                        color = if (selected) AccentBlue else Color(0xFF8E8E93),
+                        color = if (selected) AccentBlue else Color(0xFF636366),
                         shape = CircleShape,
                     ),
             )
-            Text(
-                text = file.quality,
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            if (file.fileSizeLabel.isNotBlank()) {
-                Text(file.fileSizeLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        val tags = file.codec.split(" · ").filter { it.isNotBlank() }
-        if (tags.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                tags.forEach { tag ->
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row {
                     Text(
-                        tag,
-                        color = Color(0xFFE5E5EA),
-                        fontSize = 11.sp,
+                        file.quality,
+                        color = Color.White,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Divider)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.weight(1f),
                     )
+                    Text(file.fileSizeLabel, color = Color(0xFFD1D1D6), fontSize = 14.sp)
                 }
-            }
-        }
-
-        // No maxLines: the complete Telegram file name must always be visible.
-        if (file.fileName.isNotBlank()) {
-            Text(
-                text = file.fileName,
-                color = FileNameGray,
-                fontSize = 11.5.sp,
-                lineHeight = 17.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(FileNameBg)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-        }
-
-        if (file.codec.contains("AV1", ignoreCase = true) || file.fileName.contains("AV1", ignoreCase = true)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(14.dp))
-                Text("May not play on older phones", color = WarningAmber, fontSize = 12.sp)
+                if (file.codec.isNotBlank()) {
+                    Text(file.codec, color = Color(0xFF98989F), fontSize = 13.sp)
+                }
+                // No maxLines: the complete Telegram file name must always be visible.
+                if (file.fileName.isNotBlank()) {
+                    Text(file.fileName, color = FileNameGray, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+                if (file.codec.contains("AV1", ignoreCase = true) || file.fileName.contains("AV1", ignoreCase = true)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(14.dp))
+                        Text("May not play on older phones", color = WarningAmber, fontSize = 12.sp)
+                    }
+                }
             }
         }
     }
