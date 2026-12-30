@@ -551,20 +551,34 @@ object ParallelDownloader {
                     throw java.io.IOException("Not enough storage ($freeMb MB free, need $neededMb MB)")
                 }
 
-                val startOffset = if (metaFile.exists() && partFile.exists() && totalSize > 0L) {
-                    metaFile.readText().trim().toLongOrNull()?.coerceIn(0L, totalSize) ?: 0L
-                } else 0L
+                val rawMeta = if (metaFile.exists() && partFile.exists() && totalSize > 0L) {
+                    metaFile.readText().trim()
+                } else ""
+                val savedSegs = rawMeta.split(",").mapNotNull { it.trim().toLongOrNull() }.takeIf { it.size == 4 }
+                val startOffset = if (savedSegs != null) {
+                    0L
+                } else {
+                    rawMeta.toLongOrNull()?.coerceIn(0L, totalSize) ?: 0L
+                }
+                val segCount = 4
+                val initialSegSize = (totalSize + segCount - 1L) / segCount
+                val initialDone = if (savedSegs != null) {
+                    (0 until segCount).sumOf { idx ->
+                        val baseStart = idx * initialSegSize
+                        val segEnd = (baseStart + initialSegSize - 1L).coerceAtMost(totalSize - 1L)
+                        (savedSegs[idx].coerceIn(baseStart, segEnd + 1L) - baseStart)
+                    }
+                } else startOffset
 
-                val doneBytes = AtomicLong(startOffset)
+                val doneBytes = AtomicLong(initialDone)
                 var lastSpeedTs = System.currentTimeMillis()
-                var lastSpeedBytes = startOffset
+                var lastSpeedBytes = initialDone
 
                 // Fast path: 4 concurrent HTTP 206 byte-range workers via lock-free FileChannel.write(buf, pos)
-                val segCount = 4
-                val useParallel = totalSize >= 4L * 1024L * 1024L && (totalSize - startOffset) >= 2L * 1024L * 1024L
+                val useParallel = totalSize >= 4L * 1024L * 1024L && (savedSegs != null || (totalSize - startOffset) >= 2L * 1024L * 1024L)
                 if (useParallel) {
                     val remaining = totalSize - startOffset
-                    val segSize = (remaining + segCount - 1L) / segCount
+                    val segSize = if (savedSegs != null) initialSegSize else (remaining + segCount - 1L) / segCount
                     val segPositions = java.util.concurrent.atomic.AtomicLongArray(segCount)
                     val segEnds = LongArray(segCount)
                     val progressLock = Any()
@@ -576,8 +590,9 @@ object ParallelDownloader {
                         } else freshUrl
                         kotlinx.coroutines.coroutineScope {
                             (0 until segCount).map { segIdx ->
-                                val segStart = startOffset + segIdx * segSize
-                                val segEnd = (segStart + segSize - 1L).coerceAtMost(totalSize - 1L)
+                                val baseStart = if (savedSegs != null) segIdx * segSize else startOffset + segIdx * segSize
+                                val segEnd = (baseStart + segSize - 1L).coerceAtMost(totalSize - 1L)
+                                val segStart = savedSegs?.get(segIdx)?.coerceIn(baseStart, segEnd + 1L) ?: baseStart
                                 segPositions.set(segIdx, segStart)
                                 segEnds[segIdx] = segEnd
                                 launch(Dispatchers.IO) {
@@ -611,13 +626,8 @@ object ParallelDownloader {
                                                     val now = System.currentTimeMillis()
                                                     synchronized(progressLock) {
                                                         if (now - lastSpeedTs >= 350L) {
-                                                            var cOff = startOffset
-                                                            for (s in 0 until segCount) {
-                                                                val sp = segPositions.get(s)
-                                                                if (sp > segEnds[s]) cOff = sp
-                                                                else { cOff = sp.coerceAtLeast(cOff); break }
-                                                            }
-                                                            runCatching { metaFile.writeText(cOff.toString()) }
+                                                            val segCsv = (0 until segCount).joinToString(",") { segPositions.get(it).toString() }
+                                                            runCatching { metaFile.writeText(segCsv) }
                                                             val dt = (now - lastSpeedTs).coerceAtLeast(1L) / 1000.0
                                                             val speed = ((cur - lastSpeedBytes) / dt).toLong().coerceAtLeast(0L)
                                                             val eta = if (speed > 0L && totalSize > cur) (totalSize - cur) / speed else 0L
@@ -651,19 +661,9 @@ object ParallelDownloader {
                             }.forEach { it.join() }
                         }
                     }
-                    // Save a strictly contiguous offset: only advance past a segment once it is complete.
-                    var contiguousOffset = startOffset
-                    for (segIdx in 0 until segCount) {
-                        val p = segPositions.get(segIdx)
-                        if (p > segEnds[segIdx]) {
-                            contiguousOffset = p
-                        } else {
-                            contiguousOffset = p.coerceAtLeast(contiguousOffset)
-                            break
-                        }
-                    }
-                    metaFile.writeText(contiguousOffset.toString())
-                    doneBytes.set(contiguousOffset)
+                    // Persist all 4 exact segment offsets so zero downloaded bytes are ever lost on resume.
+                    val finalCsv = (0 until segCount).joinToString(",") { segPositions.get(it).toString() }
+                    runCatching { metaFile.writeText(finalCsv) }
                 } else RandomAccessFile(partFile, "rw").use { raf ->
                     if (totalSize > 0L && raf.length() != totalSize) {
                         raf.setLength(totalSize)
