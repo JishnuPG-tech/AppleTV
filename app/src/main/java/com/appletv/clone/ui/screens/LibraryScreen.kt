@@ -472,3 +472,18 @@ private fun LIconButton(icon: ImageVector, label: String, tint: Color, onClick: 
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
+
+@Composable
+private fun LEmptyState(title: String, body: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(body, color = LTextSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+    }
+}
