@@ -351,8 +351,10 @@ internal fun SettingsScreen(
                     title = "Privacy",
                     onBack = { currentPage = SettingsPage.Root },
                     sections = listOf(
-                        "On-Device Data" to "Profile name, avatar, watchlist, and downloads stay on this device.",
-                        "Synced Data" to "Authentication and watch progress sync with your streaming server.",
+                        "On-Device Data" to "Profile name, avatar, watchlist, and downloads stay on this device inside your Download/FlashFile folder.",
+                        "Synced Data" to "Vuro authentication and per-user watch progress sync securely over HTTPS with your private streaming server.",
+                        "Crash Reports" to "If the app crashes, a sanitized stack trace (with login tokens removed) is sent to the server admin on the next launch to help fix bugs.",
+                        "Credentials" to "Auth tokens are stored with Android EncryptedSharedPreferences (fail-closed).",
                         "No Tracking" to "No third-party analytics, ads, or data sharing.",
                     ),
                 )
@@ -361,18 +363,22 @@ internal fun SettingsScreen(
                     title = "Licenses",
                     onBack = { currentPage = SettingsPage.Root },
                     sections = listOf(
+                        "Vuro License" to "MIT License — Copyright (c) 2026 Jishnu P G.\nPermission is hereby granted, free of charge, to use, copy, modify, and distribute this software subject to including the copyright notice.",
                         "TMDB & JustWatch" to "Uses the TMDB API for metadata. Not endorsed or certified by TMDB. Provider logos by JustWatch.",
-                        "Open Source" to "Kotlin · Jetpack Compose · Media3 ExoPlayer · LibVLC · Coil · LiquidDroid · Rust Axum · Grammers MTProto",
+                        "Open Source" to "Kotlin · Jetpack Compose · Media3 ExoPlayer · LibVLC · Coil · LiquidDroid · Rust Axum · Tokio · Grammers MTProto · Argon2",
                     ),
                 )
 
                 SettingsPage.About -> InfoSubPage(
-                    title = "About",
+                    title = "About Vuro",
                     onBack = { currentPage = SettingsPage.Root },
                     sections = listOf(
                         "App" to "Vuro v$appVersion",
-                        "Engine" to "Embedded Rust MTProto + Render fallback",
-                        "Player" to "Media3 ExoPlayer & LibVLC Native",
+                        "Description" to "Private native Kotlin + Jetpack Compose streaming app powered by a custom Rust MTProto backend (tg-stream), PostgreSQL, and TMDB metadata.",
+                        "Engine" to "Embedded Rust MTProto (libapex_stream.so) with Render sidecar fallback for >2 GB files.",
+                        "Downloads" to "4-segment crash-safe downloader (DownloadManifest + SegmentedTransfer) with queue, auto-resume, and real container extensions.",
+                        "Player" to "Media3 ExoPlayer & LibVLC Native with automatic decoder fallback.",
+                        "License" to "MIT License · Jishnu P G",
                     ),
                 )
             }
