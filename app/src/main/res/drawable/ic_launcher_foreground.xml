@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle top-to-bottom glossy glass rim highlight inside adaptive mask -->
+    <group
+        android:translateX="24"
+        android:translateY="24"
+        android:scaleX="1.25"
+        android:scaleY="1.25">
+
+        <!-- Asymmetric rounded V mark with iridescent pastel gradient -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeWidth="7.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M9.5,14 L21,36 L31.5,23">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="6"
+                    android:startY="10"
+                    android:endX="36"
+                    android:endY="26">
+                    <item android:color="#FFF2F2F7" android:offset="0.0" />
+                    <item android:color="#FFB08CFF" android:offset="0.22" />
+                    <item android:color="#FF7FD8FF" android:offset="0.48" />
+                    <item android:color="#FFC8F0A8" android:offset="0.72" />
+                    <item android:color="#FFFFA6C1" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Upper-right floating dot with pastel peach-pink gradient -->
+        <path
+            android:pathData="M37.5,8.7 A4.6,4.6 0 1,0 37.5,17.9 A4.6,4.6 0 1,0 37.5,8.7 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="33"
+                    android:startY="8"
+                    android:endX="42"
+                    android:endY="18">
+                    <item android:color="#FFF6F2F4" android:offset="0.0" />
+                    <item android:color="#FFFFD0B8" android:offset="0.45" />
+                    <item android:color="#FFFFA3BE" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

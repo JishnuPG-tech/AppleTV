@@ -90,8 +90,16 @@ private val LocalProfilePhotoUri = androidx.compose.runtime.compositionLocalOf {
 @Composable
 fun AppleTvApp(viewModel: AppleTvViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // 0=Starting, 1=Email, 2=Password, 3=Welcome, 4=Tour(0..5), 5=Profile, 6=Genres, 7=Home
-    var onboardingStep by remember { mutableStateOf(if (state.onboardingComplete) 7 else 0) }
+    // 0=Starting, 1=Email, 2=Password, 3=Welcome, 4=Tour(0..5), 5=Profile, 6=Genres, 7=Home, 8=SigningIn, 9=PendingApproval
+    var onboardingStep by remember {
+        mutableStateOf(
+            when {
+                state.onboardingComplete -> 7
+                state.pendingEmail.isNotBlank() -> 9
+                else -> 0
+            },
+        )
+    }
     var tourPage by remember { mutableStateOf(0) }
     var signInEmail by remember { mutableStateOf(state.userEmail) }
     var signInPassword by remember { mutableStateOf("") }
@@ -570,6 +578,9 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                                             if (ok && viewModel.uiState.value.authToken.isNotBlank()) {
                                                 showRegisterSheet = false
                                                 onboardingStep = 7
+                                            } else if (ok && viewModel.uiState.value.pendingEmail.isNotBlank()) {
+                                                showRegisterSheet = false
+                                                onboardingStep = 9
                                             }
                                         }
                                     },
@@ -739,7 +750,13 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
                             if (showRegisterSheet) {
                                 com.appletv.clone.ui.components.RegisterSheet(
                                     onRegister = { name, email, password, photoUri, onDone ->
-                                        viewModel.register(name, email, password, photoUri, onDone)
+                                        viewModel.register(name, email, password, photoUri) { ok, err ->
+                                            onDone(ok, err)
+                                            if (ok && viewModel.uiState.value.pendingEmail.isNotBlank()) {
+                                                showRegisterSheet = false
+                                                onboardingStep = 9
+                                            }
+                                        }
                                     },
                                     onDismiss = { showRegisterSheet = false },
                                     onCheckApproval = viewModel::checkApproval,
@@ -764,6 +781,72 @@ fun AppleTvApp(viewModel: AppleTvViewModel) {
 
             // Step 8: 4-ring wave-rippling rainbow DotHalo "Signing in…" screen
             com.appletv.clone.ui.components.SignInLoading(visible = onboardingStep == 8)
+
+            // Step 9: Persistent standalone Approval Pending screen (survives app close & reopen)
+            AnimatedVisibility(
+                visible = onboardingStep == 9,
+                enter = fadeIn(tween(240)),
+                exit = fadeOut(tween(200)),
+            ) {
+                var pendingChecking by remember { mutableStateOf(false) }
+                val pendingEmail = state.pendingEmail
+                val pendingPassword = state.pendingPassword
+                val pendingRejected = state.pendingStatus == "rejected"
+                val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                val notifCtx = LocalContext.current
+                val notifPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                ) { }
+
+                LaunchedEffect(Unit) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                            notifCtx,
+                            android.Manifest.permission.POST_NOTIFICATIONS,
+                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+
+                val runCheck: () -> Unit = {
+                    if (!pendingChecking && !pendingRejected && pendingEmail.isNotBlank() && pendingPassword.isNotBlank()) {
+                        pendingChecking = true
+                        viewModel.checkApproval(pendingEmail, pendingPassword) { status ->
+                            pendingChecking = false
+                            if (status == "approved") {
+                                onboardingStep = 8
+                            }
+                        }
+                    }
+                }
+                val currentRunCheck by rememberUpdatedState(runCheck)
+
+                // Check immediately when reopened (handles background-approved case), then poll every 5s.
+                LaunchedEffect(pendingEmail, pendingRejected) {
+                    if (pendingEmail.isNotBlank() && !pendingRejected) {
+                        currentRunCheck()
+                        while (!pendingRejected) {
+                            kotlinx.coroutines.delay(5_000)
+                            if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                                currentRunCheck()
+                            }
+                        }
+                    }
+                }
+
+                PendingApprovalScreen(
+                    email = pendingEmail,
+                    rejected = pendingRejected,
+                    checking = pendingChecking,
+                    onCheck = runCheck,
+                    onBack = {
+                        viewModel.cancelPendingApproval()
+                        onboardingStep = 0
+                    },
+                )
+            }
 
             // Step 3: sign-in succeeded
             AnimatedVisibility(

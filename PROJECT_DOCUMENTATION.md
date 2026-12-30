@@ -1,4 +1,4 @@
-# AppleTV Streaming Platform — Complete Technical Documentation
+# Vuro Streaming Platform — Complete Technical Documentation
 
 > **Notice:** This document contains **no secrets, tokens, passwords, or private credentials**. All environment variables are referenced by name only.
 
@@ -6,15 +6,16 @@
 
 ## 1. Repositories & Live Architecture
 
-- **Frontend (Android APK):** `https://github.com/JishnuPG-tech/AppleTV` (`main` @ `5e62097`)
-- **Canonical Backend (Rust):** `https://github.com/cybetron-hack/tg-stream` (`main` @ `3a5e380`)
+- **Frontend (Android APK):** `https://github.com/JishnuPG-tech/AppleTV` (`main`)
+- **Application ID:** `com.vuro.app`
+- **Canonical Backend (Rust):** `https://github.com/cybetron-hack/tg-stream` (`main`)
 - **Production Endpoint:** `https://tg-stream-ml2y.onrender.com`
 - **Database:** PostgreSQL (Supabase) for accounts, auth, catalog, overrides, and per-user watch progress; SQLite fallback for local/dev.
 - **Media Delivery:** Telegram MTProto (`grammers-client`) streaming in 512 KiB chunks with HTTP `206` byte-range support and multi-bot failover; secondary `USER_SESSION_STRING` sidecar on `127.0.0.1:9099` for files `> 2 GB`.
 
 ```
-Android App (Kotlin + Jetpack Compose)
-  ├── Home, Originals, Upcoming, Library, Search, DetailSheet, PlayerScreen, RegisterSheet, SettingsScreen
+Android App (Vuro — Kotlin + Jetpack Compose)
+  ├── Home, Vuro+, Upcoming, Library, Search, DetailSheet, PlayerScreen, RegisterSheet, SettingsScreen
   ├── ViewModel (StateFlow) + CatalogRepository + ParallelDownloader + WatchProgressStore + UpcomingReminderStore
   └── HTTPS (Authorization: Bearer <token> / ?token=<token>)
         │
@@ -31,8 +32,8 @@ Canonical Rust Backend (Axum + Tokio + grammers-client)
 
 ## 2. Everything Built (From Scratch to Current State)
 
-### A. Android Frontend (`JishnuPG-tech/AppleTV`)
-- **UI & Navigation:** Modularized Jetpack Compose screens (`HomeScreen`, `OriginalsScreen`, `UpcomingScreen`, `LibraryScreen`, `SearchScreen`, `DetailSheet`, `PlayerScreen`, `SettingsScreen`, `RegisterSheet`, `DownloadQualitySheet`, `GlassNavBar`).
+### A. Android Frontend (Vuro — `JishnuPG-tech/AppleTV`)
+- **UI & Navigation:** Modularized Jetpack Compose screens (`HomeScreen`, `OriginalsScreen` (Vuro+), `UpcomingScreen`, `LibraryScreen`, `SearchScreen`, `DetailSheet`, `PlayerScreen`, `SettingsScreen`, `RegisterSheet`, `AuthStatusScreens`, `DownloadQualitySheet`, `GlassNavBar`).
 - **Dual Video Engines:** Media3 `ExoPlayer` + `LibVLC` (`VlcVideoSurface.kt`) with quality variant selection, audio/subtitle track switching, speed controls, and seeking.
 - **Seal-Inspired Download Flow:** `DownloadQualitySheet.kt` displays deduplicated Telegram filenames, resolution, codec, and file sizes; `LibraryScreen.kt` shows live progress, speed, ETA, pause, resume, cancel, and offline playback.
 - **Crash-Safe Resumable Downloader (`ParallelDownloader.kt`):**

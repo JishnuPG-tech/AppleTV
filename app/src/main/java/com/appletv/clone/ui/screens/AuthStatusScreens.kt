@@ -3,10 +3,8 @@ package com.appletv.clone.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -81,11 +79,11 @@ fun PendingApprovalScreen(email: String, rejected: Boolean, checking: Boolean, o
 
 @Composable
 private fun Step(mark: String, color: Color, title: String, sub: String) {
-    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(mark, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(32.dp))
         Column {
             Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(sub, color = Muted, fontSize = 12.sp)
+            Text(sub, color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
 }
@@ -107,29 +105,31 @@ private fun StatusLayout(
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
     ) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Spacer(Modifier.height(72.dp))
-            Box(Modifier.size(80.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
+            Box(Modifier.size(72.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(36.dp))
             }
+            Spacer(Modifier.height(20.dp))
+            Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(message, color = Muted, fontSize = 14.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(24.dp))
-            Text(title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
-            Text(message, color = Muted, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(32.dp))
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(horizontal = 16.dp, vertical = 6.dp),
                 content = panel,
             )
         }
+        Spacer(Modifier.height(16.dp))
         Button(
             onClick = onPrimary,
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text(primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         if (secondary != null) {
+            Spacer(Modifier.height(4.dp))
             TextButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth()) {
                 Text(secondary, color = Color(0xFF64B5FF), fontSize = 15.sp)
             }

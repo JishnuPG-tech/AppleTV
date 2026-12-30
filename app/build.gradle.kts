@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.appletv.clone"
+        applicationId = "com.vuro.app"
         minSdk = 31
         targetSdk = 37
         versionCode = 2

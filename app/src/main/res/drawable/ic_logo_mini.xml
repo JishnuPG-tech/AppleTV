@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Asymmetric rounded V mark (transparent background for nav bar) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9,14 L21,37 L32,23">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="6"
+                android:startY="10"
+                android:endX="36"
+                android:endY="26">
+                <item android:color="#FFF2F2F7" android:offset="0.0" />
+                <item android:color="#FFB08CFF" android:offset="0.22" />
+                <item android:color="#FF7FD8FF" android:offset="0.48" />
+                <item android:color="#FFC8F0A8" android:offset="0.72" />
+                <item android:color="#FFFFA6C1" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Upper-right floating dot -->
+    <path
+        android:pathData="M38,8.7 A4.8,4.8 0 1,0 38,18.3 A4.8,4.8 0 1,0 38,8.7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="33"
+                android:startY="8"
+                android:endX="43"
+                android:endY="18">
+                <item android:color="#FFF6F2F4" android:offset="0.0" />
+                <item android:color="#FFFFD0B8" android:offset="0.45" />
+                <item android:color="#FFFFA3BE" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

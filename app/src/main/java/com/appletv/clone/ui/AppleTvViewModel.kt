@@ -49,6 +49,9 @@ data class AppleTvUiState(
     val authToken: String = "",
     val authLoading: Boolean = false,
     val authError: String? = null,
+    val pendingEmail: String = "",
+    val pendingPassword: String = "",
+    val pendingStatus: String = "",
     val upcomingItems: List<com.appletv.clone.data.UpcomingEntry> = emptyList(),
     val upcomingLoading: Boolean = false,
     val remindedUpcomingIds: Set<String> = emptySet(),
@@ -71,6 +74,9 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
             profileName = apiConfig.profileName,
             profilePhotoUri = apiConfig.profilePhotoUri,
             authToken = apiConfig.authToken,
+            pendingEmail = apiConfig.pendingEmail,
+            pendingPassword = apiConfig.pendingPassword,
+            pendingStatus = apiConfig.pendingStatus,
             watchlistIds = apiConfig.watchlistIds,
             remindedUpcomingIds = com.appletv.clone.data.UpcomingReminderStore.loadAll(application),
         )
@@ -239,6 +245,20 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             if (res.first && res.second == "PENDING") {
+                val cleanEmail = email.trim()
+                apiConfig.pendingEmail = cleanEmail
+                apiConfig.pendingPassword = password
+                apiConfig.pendingStatus = "pending"
+                if (photoUri.isNotBlank()) apiConfig.profilePhotoUri = photoUri
+                com.appletv.clone.data.ApprovalCheckJobService.schedule(getApplication())
+                _uiState.update {
+                    it.copy(
+                        pendingEmail = cleanEmail,
+                        pendingPassword = password,
+                        pendingStatus = "pending",
+                        profilePhotoUri = if (photoUri.isNotBlank()) photoUri else it.profilePhotoUri,
+                    )
+                }
                 onResult(true, res.third)
                 return@launch
             }
@@ -270,29 +290,48 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
-                    val conn = (java.net.URL(apiConfig.loginUrl()).openConnection() as java.net.HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        doOutput = true
-                        connectTimeout = 15_000
-                        readTimeout = 15_000
-                        setRequestProperty("Content-Type", "application/json")
-                    }
-                    try {
-                        val body = org.json.JSONObject().put("email", email.trim()).put("password", password).toString()
-                        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                        when {
-                            conn.responseCode in 200..299 -> "approved"
-                            conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty().contains("declined") -> "rejected"
-                            else -> "pending"
-                        }
-                    } finally {
-                        conn.disconnect()
-                    }
+                    com.appletv.clone.data.ApprovalCheckJobService.queryApprovalStatus(
+                        apiConfig.loginUrl(),
+                        email,
+                        password,
+                    )
                 }.getOrDefault("pending")
             }
-            // signIn stores the token and profile exactly like a manual sign-in.
-            if (status == "approved") signIn(email, password) { onResult("approved") } else onResult(status)
+            when (status) {
+                "approved" -> {
+                    apiConfig.pendingStatus = "approved"
+                    com.appletv.clone.data.ApprovalCheckJobService.cancel(getApplication())
+                    com.appletv.clone.data.ApprovalCheckJobService.showNotification(
+                        getApplication(),
+                        title = "Registration Approved",
+                        body = "Your Vuro account ($email) is approved. Tap to sign in.",
+                    )
+                    signIn(email, password) {
+                        apiConfig.clearPendingApproval()
+                        _uiState.update { it.copy(pendingEmail = "", pendingPassword = "", pendingStatus = "") }
+                        onResult("approved")
+                    }
+                }
+                "rejected" -> {
+                    apiConfig.pendingStatus = "rejected"
+                    com.appletv.clone.data.ApprovalCheckJobService.cancel(getApplication())
+                    com.appletv.clone.data.ApprovalCheckJobService.showNotification(
+                        getApplication(),
+                        title = "Registration Declined",
+                        body = "The admin declined your registration request for $email.",
+                    )
+                    _uiState.update { it.copy(pendingStatus = "rejected") }
+                    onResult("rejected")
+                }
+                else -> onResult("pending")
+            }
         }
+    }
+
+    fun cancelPendingApproval() {
+        com.appletv.clone.data.ApprovalCheckJobService.cancel(getApplication())
+        apiConfig.clearPendingApproval()
+        _uiState.update { it.copy(pendingEmail = "", pendingPassword = "", pendingStatus = "") }
     }
 
     fun signIn(email: String, password: String, onSuccess: () -> Unit) {
@@ -340,6 +379,8 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                 apiConfig.userEmail = cleanEmail
                 apiConfig.authToken = result.second
                 apiConfig.profileName = result.third.ifBlank { cleanEmail.substringBefore("@").ifBlank { "Account" } }
+                apiConfig.clearPendingApproval()
+                com.appletv.clone.data.ApprovalCheckJobService.cancel(getApplication())
                 _uiState.update {
                     it.copy(
                         authLoading = false,
@@ -348,6 +389,9 @@ class AppleTvViewModel(application: Application) : AndroidViewModel(application)
                         authToken = apiConfig.authToken,
                         profileName = apiConfig.profileName,
                         profilePhotoUri = apiConfig.profilePhotoUri,
+                        pendingEmail = "",
+                        pendingPassword = "",
+                        pendingStatus = "",
                     )
                 }
                 syncFromServer()

@@ -91,6 +91,32 @@ class ApiConfig(context: Context) {
             securePrefs.edit().putString(KEY_AUTH_TOKEN, value.trim()).apply()
         }
 
+    var pendingEmail: String
+        get() = securePrefs.getString(KEY_PENDING_EMAIL, "").orEmpty()
+        set(value) {
+            securePrefs.edit().putString(KEY_PENDING_EMAIL, value.trim()).apply()
+        }
+
+    var pendingPassword: String
+        get() = securePrefs.getString(KEY_PENDING_PASSWORD, "").orEmpty()
+        set(value) {
+            securePrefs.edit().putString(KEY_PENDING_PASSWORD, value).apply()
+        }
+
+    var pendingStatus: String
+        get() = prefs.getString(KEY_PENDING_STATUS, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_PENDING_STATUS, value.trim()).apply()
+        }
+
+    fun clearPendingApproval() {
+        securePrefs.edit()
+            .remove(KEY_PENDING_EMAIL)
+            .remove(KEY_PENDING_PASSWORD)
+            .apply()
+        prefs.edit().remove(KEY_PENDING_STATUS).apply()
+    }
+
     fun healthUrl(): String = "$baseUrl/ping"
     fun catalogUrl(): String = "$baseUrl/tg-stream/catalog"
     fun upcomingUrl(region: String = "IN"): String = "$baseUrl/tg-stream/upcoming?region=$region"
@@ -135,5 +161,8 @@ class ApiConfig(context: Context) {
         private const val KEY_NOTIF_REMINDERS = "notif_reminders"
         private const val KEY_NOTIF_DOWNLOADS = "notif_downloads"
         private const val KEY_AUTH_TOKEN = "auth_token"
+        private const val KEY_PENDING_EMAIL = "pending_email"
+        private const val KEY_PENDING_PASSWORD = "pending_password"
+        private const val KEY_PENDING_STATUS = "pending_status"
     }
 }
