@@ -147,7 +147,7 @@ class ApiConfig(context: Context) {
                 .also { cachedSecure = it }
         }
 
-        const val DEFAULT_BASE_URL = "https://tg-stream-ml2y.onrender.com"
+        const val DEFAULT_BASE_URL = "https://vwihqhipirvimawvjpnr.supabase.co/functions/v1/api"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
