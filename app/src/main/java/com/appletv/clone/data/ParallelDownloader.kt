@@ -282,6 +282,9 @@ object ParallelDownloader {
     }
 
     private fun serverUrl(context: Context, chatId: Long, messageId: Long): String {
+        if (com.appletv.clone.nativebridge.LocalStreamEngine.isAvailable()) {
+            return com.appletv.clone.nativebridge.LocalStreamEngine.localStreamUrl(chatId, messageId)
+        }
         val config = ApiConfig(context)
         val token = java.net.URLEncoder.encode(config.authToken.trim(), "UTF-8")
         return "${config.baseUrl}/tg-stream/stream/$chatId/$messageId/video.mp4?token=$token"
