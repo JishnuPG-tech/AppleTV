@@ -22,6 +22,7 @@ object LocalStreamEngine {
     @Volatile private var lastApiHash: String = ""
     @Volatile private var lastBotTokensCsv: String = ""
     @Volatile private var lastChannel: String = "jellyfinx"
+    @Volatile private var lastSessionString: String = ""
 
     init {
         runCatching {
@@ -60,15 +61,17 @@ object LocalStreamEngine {
         botTokensCsv: String,
         channelUsername: String = "jellyfinx",
         port: Int = DEFAULT_PORT,
+        sessionString: String = "",
     ): Boolean {
         if (!libraryLoaded.get()) return false
-        if (apiId.isBlank() || apiHash.isBlank() || botTokensCsv.isBlank()) return false
+        if (apiId.isBlank() || apiHash.isBlank() || (botTokensCsv.isBlank() && sessionString.isBlank())) return false
         lastApiId = apiId.trim()
         lastApiHash = apiHash.trim()
         lastBotTokensCsv = botTokensCsv.trim()
         lastChannel = channelUsername.trim().ifBlank { "jellyfinx" }
+        lastSessionString = sessionString.trim()
         val ok = runCatching {
-            nativeStart(port, lastApiId, lastApiHash, lastBotTokensCsv, lastChannel)
+            nativeStart(port, lastApiId, lastApiHash, lastBotTokensCsv, lastChannel, lastSessionString)
         }.getOrDefault(false)
         running.set(ok)
         if (ok) Log.i(TAG, "Started local Rust engine on 127.0.0.1:$port")
@@ -81,8 +84,8 @@ object LocalStreamEngine {
         if (isHealthy(port)) return true
         Log.w(TAG, "Local engine unhealthy; restarting…")
         stop()
-        if (lastApiId.isNotBlank() && lastApiHash.isNotBlank() && lastBotTokensCsv.isNotBlank()) {
-            return start(lastApiId, lastApiHash, lastBotTokensCsv, lastChannel, port)
+        if (lastApiId.isNotBlank() && lastApiHash.isNotBlank() && (lastBotTokensCsv.isNotBlank() || lastSessionString.isNotBlank())) {
+            return start(lastApiId, lastApiHash, lastBotTokensCsv, lastChannel, port, lastSessionString)
         }
         return provisionAndStart(baseUrl, authToken)
     }
@@ -107,6 +110,7 @@ object LocalStreamEngine {
                 apiHash = obj.optString("api_hash", ""),
                 botTokensCsv = obj.optString("bot_tokens", ""),
                 channelUsername = obj.optString("channel", "jellyfinx"),
+                sessionString = obj.optString("session_string", ""),
             )
         } catch (err: Throwable) {
             Log.w(TAG, "Local engine provisioning failed (${err.message})")
@@ -132,6 +136,7 @@ object LocalStreamEngine {
         apiHash: String,
         tokenCsv: String,
         channel: String,
+        sessionString: String,
     ): Boolean
 
     private external fun nativeStop()

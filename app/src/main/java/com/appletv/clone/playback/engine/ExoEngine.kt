@@ -120,7 +120,7 @@ class ExoEngine(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                Log.e("AppleTVPlayer", "ExoPlayer ${error.errorCodeName}", error)
+                Log.e("AppleTVPlayer", "ExoPlayer ${error.errorCodeName} url=${player.currentMediaItem?.localConfiguration?.uri}", error)
                 // 3xxx parsing, 4xxx decoding, 5xxx audio output: VLC can usually handle these.
                 val kind = if (error.errorCode in 3000..5999) Failure.UNSUPPORTED else Failure.SOURCE
                 fail(kind, error.errorCodeName)
