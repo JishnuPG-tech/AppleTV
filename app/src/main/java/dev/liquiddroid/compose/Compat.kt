@@ -135,7 +135,7 @@ fun LiquidIconButton(
 
 @Composable
 fun LiquidSegments(
-    items: List<String>,
+    items: List<Pair<String, String>>,
     selected: String,
     onSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -150,14 +150,14 @@ fun LiquidSegments(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items.forEach { label ->
-                val isSelected = label == selected
+            items.forEach { (key, label) ->
+                val isSelected = key == selected
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (isSelected) Color.White.copy(alpha = 0.24f) else Color.Transparent)
-                        .clickable { onSelected(label) }
+                        .clickable { onSelected(key) }
                         .padding(vertical = 8.dp, horizontal = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
