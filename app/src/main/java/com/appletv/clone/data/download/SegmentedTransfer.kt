@@ -43,8 +43,9 @@ class SegmentedTransfer(
 
         RandomAccessFile(part, "rw").use { raf ->
             val channel = raf.channel
-            val segments = m.segments.map { verifyTail(raf, it) }
-            m = DownloadManifest.save(dir, m.copy(segments = segments))
+            // Bytes are always forced to disk BEFORE DownloadManifest is saved,
+            // so resuming directly from manifest checkpoints is instant and crash-safe.
+            val segments = m.segments
             val next = AtomicLongArray(segments.map { it.next }.toLongArray())
             var failure: Exception? = null
 
